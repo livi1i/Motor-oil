@@ -1189,3 +1189,31 @@ footer > .wrap { max-width: 900px; }
   20%, 62% { transform: rotate(14deg); }
   41%, 80% { transform: rotate(-9deg); }
 }
+
+/* Product categories share the existing responsive catalogue filters. */
+@media (min-width: 1101px) { .oil-filters { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); } }
+
+.oil-card-image.oil-image-silhouette, .oil-detail-image.oil-image-silhouette { width: auto; max-width: 100%; margin-inline: auto; object-fit: fill; }
+
+.oil-image-masked { mask-size: 100% 100%; mask-repeat: no-repeat; }
+
+/* Keep the visible pack and text slots consistent across product categories. */
+.oil-card { block-size: 390px; min-block-size: 0; }
+.oil-card-open {
+  display: grid;
+  grid-template-rows: 155px minmax(0, 1fr) auto;
+}
+.oil-card-media { min-block-size: 0; block-size: 100%; }
+.oil-card-body { min-block-size: 0; overflow: hidden; }
+.oil-card-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  min-block-size: 0;
+}
+.oil-card-image[data-grid-framed] { max-width: none; }
+@media (max-width: 520px) {
+  .oil-card { block-size: 365px; }
+  .oil-card-open { grid-template-rows: 145px minmax(0, 1fr) auto; }
+}
