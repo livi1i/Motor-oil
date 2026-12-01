@@ -1,4 +1,4 @@
-const interval = 30_000;
+const interval = 120_000;
 const displayTime = 10_000;
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const portraitUrl = new URL('../assets/images/motor-oil-mascot-wave.webp', import.meta.url);
@@ -12,6 +12,21 @@ export function mountSiteMascot() {
   let dismissal;
   let removal;
   let scene;
+
+  function placeScene() {
+    if (!scene) return;
+    const dialogs = document.querySelectorAll('dialog:modal');
+    const host = dialogs[dialogs.length - 1] ?? document.body;
+    if (scene.parentElement === host) return;
+    if (scene.matches(':popover-open')) scene.hidePopover();
+    host.append(scene);
+    scene.showPopover?.();
+  }
+
+  const dialogObserver = new MutationObserver(placeScene);
+  for (const dialog of document.querySelectorAll('dialog')) {
+    dialogObserver.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+  }
 
   function remove() {
     clearTimeout(dismissal);
@@ -57,7 +72,8 @@ export function mountSiteMascot() {
 
     scene = document.createElement('aside');
     scene.className = 'site-mascot';
-    scene.setAttribute('aria-label', 'Помощь Motor Oil');
+    scene.setAttribute('popover', 'manual');
+    scene.setAttribute('aria-label', 'Помощь Мотор');
     const card = document.createElement('div');
     card.className = 'site-mascot-card';
     const title = document.createElement('strong');
@@ -90,9 +106,12 @@ export function mountSiteMascot() {
       if (!scene.contains(event.relatedTarget)) requestAnimationFrame(() => { if (scene) scheduleClose(); });
     });
     scene.addEventListener('keydown', event => {
-      if (event.key === 'Escape') close();
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
     });
-    document.body.append(scene);
+    placeScene();
     scheduleClose();
   }
 

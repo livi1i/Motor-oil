@@ -7,39 +7,19 @@ const motion=matchMedia('(prefers-reduced-motion: reduce)');
 const header=document.querySelector('.header');
 const headerObserver=new ResizeObserver(()=>{root.style.setProperty('--sticky-header-height',`${header.offsetHeight+16}px`);});headerObserver.observe(header);
 
-// Transparent glyphs are cut from the original artwork ahead of time.
-const brandPieces = [[49,30,56,31],[120,30,56,31],[186,30,50,31],[248,30,56,31],[316,30,55,31],[352,40,47,41]];
-for (const crop of document.querySelectorAll('.logo-crop')) {
-  const logo = crop.closest('.logo');
-  const pieces = brandPieces.map(([x,y,width,height], index) => {
-    const piece = document.createElement('img');
-    piece.src = './assets/images/brand-glyph-' + (index + 1) + '.png';
-    piece.alt = '';
-    piece.className = 'brand-glyph ' + (index === 5 ? 'brand-glyph-oil' : 'brand-glyph-letter');
-    piece.style.setProperty('--glyph-delay', 45 * index + 'ms');
-    Object.assign(piece.style, {
-      left: (x - 48) / 354 * 100 + '%',
-      top: (y - 26) / 58 * 100 + '%',
-      width: width / 354 * 100 + '%',
-      height: height / 58 * 100 + '%',
-    });
-    return piece;
+const wordmark = header.querySelector('.logo-wordmark');
+if (wordmark) {
+  const logo = wordmark.closest('.logo');
+  function playLogo() {
+    if (!motion.matches) wordmark.classList.add('brand-playing');
+  }
+  wordmark.addEventListener('animationend', event => {
+    if (event.animationName === 'brandOilGlide') wordmark.classList.remove('brand-playing');
   });
-  Promise.all(pieces.map(piece => piece.decode())).then(() => {
-    crop.replaceChildren(...pieces);
-    crop.classList.add('brand-animated');
-    if (!logo.closest('.header')) return;
-    function playLogo() {
-      if (!motion.matches) crop.classList.add('brand-playing');
-    }
-    crop.addEventListener('animationend', event => {
-      if (event.animationName === 'brandOilGlide') crop.classList.remove('brand-playing');
-    });
-    motion.addEventListener('change', () => crop.classList.remove('brand-playing'));
-    logo.addEventListener('pointerenter', playLogo);
-    logo.addEventListener('focus', playLogo);
-    playLogo();
-  }).catch(() => { /* Keep the original logo if an image could not load. */ });
+  motion.addEventListener('change', () => wordmark.classList.remove('brand-playing'));
+  logo.addEventListener('pointerenter', playLogo);
+  logo.addEventListener('focus', playLogo);
+  playLogo();
 }
 // Transparent overlay scroll rail: no reserved browser gutter.
 const rail=document.createElement('div');rail.className='page-scrollbar';rail.setAttribute('aria-hidden','true');const thumb=document.createElement('div');thumb.className='page-scroll-thumb';rail.append(thumb);document.body.append(rail);

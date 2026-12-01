@@ -1,0 +1,253 @@
+import datetime as dt
+import functools
+import hashlib
+import hmac
+import json
+import math
+import os
+import pathlib
+import re
+import secrets
+import sqlite3
+import time
+from http.cookies import SimpleCookie
+from urllib.parse import urlsplit
+
+ROOT = pathlib.Path(__file__).resolve().parent
+DATA = ROOT / 'public' / 'data'
+MSK = dt.timezone(dt.timedelta(hours=3))
+PENDING = 'Ожидает оплаты'
+CONSENT_VERSION = '2026-12-01'
+DB = pathlib.Path(os.environ.get('MOTOR_SHOP_DB', str(pathlib.Path(os.environ.get('LOCALAPPDATA', pathlib.Path.home())) / 'MotorPskov' / 'shop.sqlite3')))
+
+def connect():
+    DB.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB, timeout=10)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def setup():
+    with connect() as db:
+        db.executescript('''
+        CREATE TABLE IF NOT EXISTS accounts (id INTEGER PRIMARY KEY, login TEXT UNIQUE, email TEXT UNIQUE, phone TEXT UNIQUE, password TEXT, role TEXT DEFAULT 'customer');
+        CREATE TABLE IF NOT EXISTS registration_consents (account INTEGER PRIMARY KEY, version TEXT NOT NULL, accepted_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, account INTEGER, expires INTEGER);
+        CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, customer INTEGER NOT NULL, request_id TEXT NOT NULL, created TEXT, details TEXT, UNIQUE(customer, request_id));
+        CREATE TABLE IF NOT EXISTS events (day TEXT, visitor TEXT, views INTEGER DEFAULT 0, products INTEGER DEFAULT 0, clicks INTEGER DEFAULT 0, PRIMARY KEY(day, visitor));
+        CREATE TABLE IF NOT EXISTS attempts (actor TEXT PRIMARY KEY, window INTEGER, count INTEGER);
+        ''')
+
+def password_hash(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    return salt + ':' + hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1).hex()
+
+def credentials(obj):
+    login = field(obj, 'login', 32).lower()
+    email = field(obj, 'email', 200).lower()
+    phone = normalize_phone(field(obj, 'phone', 24))
+    password = field(obj, 'password', 128, trim=False)
+    if not re.fullmatch(r'[\w.-]{3,32}', login) or not re.fullmatch(r'[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+', email) or len(password) < 10:
+        raise ValueError('Укажите логин от 3 символов, корректную почту и пароль от 10 символов.')
+    return login, email, phone, password_hash(password)
+
+def field(obj, key, limit, trim=True):
+    val = obj.get(key)
+    if not isinstance(val, str) or not val.strip() or len(val) > limit:
+        raise ValueError('Проверьте заполнение полей.')
+    return val.strip() if trim else val
+
+def normalize_phone(value):
+    phone = re.sub(r'\D', '', value)
+    if re.fullmatch(r'[78][3489]\d{9}', phone) and len(set(phone[1:])) > 2:
+        return '+7' + phone[1:]
+    raise ValueError('Укажите корректный российский номер телефона в формате +7 (___) ___-__-__.')
+
+def provision():
+    import getpass
+    setup()
+    entry = dict(login=input('Логин: '), email=input('Почта: '), phone=input('Телефон: '), password=getpass.getpass('Пароль: '))
+    with connect() as db:
+        db.execute("INSERT INTO accounts(login,email,phone,password,role) VALUES(?,?,?,?,'owner')", credentials(entry))
+
+@functools.lru_cache(maxsize=1)
+def catalogue():
+    return {i['id']:i for i in json.loads((DATA/'inventory-catalogue.json').read_text(encoding='utf8'))['items']}
+
+@functools.lru_cache(maxsize=1)
+def zone():
+    geo = json.loads((DATA/'delivery-zone.json').read_text(encoding='utf8'))
+    return geo['coordinates'] if geo['type']=='MultiPolygon' else [geo['coordinates']]
+
+def ring_contains(lon, lat, ring):
+    inside = False
+    for (a,b),(c,d) in zip(ring, ring[1:]):
+        if (b>lat)!=(d>lat) and lon < a+(c-a)*(lat-b)/(d-b):
+            inside = not inside
+    return inside
+
+def delivery(obj):
+    lat,lon = float(obj.get('lat','nan')),float(obj.get('lon','nan'))
+    if not (56.5 <= lat <= 58.8 and 26.4 <= lon <= 30.0):
+        raise ValueError('Поставьте точку на карте Пскова или окрестностей.')
+    if any(ring_contains(lon,lat,rings[0]) and not any(ring_contains(lon,lat,r) for r in rings[1:]) for rings in zone()):
+        return dict(delivery=300, kilometers=0, inCity=True)
+    scale = 111.195 * math.cos(math.radians(lat))
+    distance = math.inf
+    for polygon in zone():
+        ring = polygon[0]
+        for (a,b),(c,d) in zip(ring,ring[1:]):
+            x,y = (a-lon)*scale,(b-lat)*111.195
+            dx,dy = (c-a)*scale,(d-b)*111.195
+            denom = dx*dx+dy*dy
+            t = max(0,min(1,-(x*dx+y*dy)/denom)) if denom else 0
+            distance = min(distance, math.hypot(x+t*dx,y+t*dy))
+    km = math.ceil(distance)
+    return dict(delivery=350+20*km,kilometers=km,inCity=False)
+
+def product(obj):
+    sku = field(obj,'product',80)
+    available = json.loads((DATA/'delivery-stock.json').read_text(encoding='utf8'))
+    item = catalogue().get(sku)
+    if not available.get(sku) or not item or (item.get('price_rub') or 0) <= 0:
+        raise ValueError('Доставка для этого товара пока недоступна.')
+    return item
+
+def cookie_value(handler, name):
+    cookie = SimpleCookie(handler.headers.get('Cookie',''))
+    return cookie[name].value if name in cookie else ''
+
+def set_cookie(handler, name, value, age):
+    secure = '; Secure' if os.environ.get('MOTOR_SECURE_COOKIE')=='1' else ''
+    return f'{name}={value}; Path=/; Max-Age={age}; HttpOnly; SameSite=Lax{secure}'
+
+def api(handler):
+    cookies = []
+    code = 200
+    try:
+        path = urlsplit(handler.path).path
+        if handler.command == 'POST':
+            origin = handler.headers.get('Origin')
+            if origin and urlsplit(origin).netloc != handler.headers.get('Host'):
+                raise PermissionError()
+            size = int(handler.headers.get('Content-Length',0))
+            if handler.headers.get_content_type() != 'application/json' or not 1<=size<=8192:
+                raise ValueError('Некорректный запрос.')
+            obj = json.loads(handler.rfile.read(size))
+            if not isinstance(obj,dict):
+                raise ValueError('Некорректный запрос.')
+        else:
+            obj = {}
+        with connect() as db:
+            payload = dispatch(handler,path,obj,db,cookies)
+    except PermissionError:
+        code,payload = 403,{'error':'Войдите в аккаунт, чтобы продолжить.'}
+    except (ValueError,TypeError) as error:
+        code,payload = 400,{'error':str(error) if isinstance(error,ValueError) and type(error) != json.JSONDecodeError else 'Проверьте данные.'}
+    except sqlite3.IntegrityError:
+        code,payload = 409,{'error':'Логин, почта или телефон уже используются.'}
+    except LookupError:
+        code,payload = 404,{'error':'Раздел недоступен.'}
+    raw = json.dumps(payload,ensure_ascii=False).encode()
+    handler.send_response(code)
+    handler.send_header('Content-Type','application/json; charset=utf-8')
+    handler.send_header('Cache-Control','no-store')
+    handler.send_header('Content-Length',str(len(raw)))
+    for cookie in cookies:
+        handler.send_header('Set-Cookie',cookie)
+    handler.end_headers()
+    handler.wfile.write(raw)
+
+def dispatch(handler,path,obj,db,cookies):
+    post = handler.command == 'POST'
+    raw_token = cookie_value(handler,'motor_session')
+    token = hashlib.sha256(raw_token.encode()).hexdigest()
+    now = dt.datetime.now(MSK)
+    user = db.execute('SELECT accounts.id,login,email,phone,role FROM sessions JOIN accounts ON accounts.id=sessions.account WHERE token=? AND expires>?',(token,int(time.time()))).fetchone()
+    if not post and path=='/api/shop/maps':
+        return {'key': os.environ.get('MOTOR_YANDEX_MAPS_KEY', ''), 'suggest': os.environ.get('MOTOR_YANDEX_SUGGEST_KEY', '')}
+    if not post and path=='/api/shop/me':
+        return {'user':dict(user) if user else None}
+    if post and path in ('/api/shop/register','/api/shop/login'):
+        window = int(time.time())//900
+        actor = handler.client_address[0]
+        db.execute('INSERT INTO attempts VALUES(?,?,1) ON CONFLICT(actor) DO UPDATE SET count=CASE WHEN window=excluded.window THEN count+1 ELSE 1 END, window=excluded.window',(actor,window))
+        count = db.execute('SELECT count FROM attempts WHERE actor=?',(actor,)).fetchone()[0]
+        db.commit()
+        if count>25:
+            raise ValueError('Слишком много попыток. Попробуйте через несколько минут.')
+        if path.endswith('/register'):
+            if obj.get('consent') != CONSENT_VERSION:
+                raise ValueError('Подтвердите согласие на обработку персональных данных.')
+            uid = db.execute('INSERT INTO accounts(login,email,phone,password) VALUES(?,?,?,?)',credentials(obj)).lastrowid
+            db.execute('INSERT INTO registration_consents VALUES(?,?,?)', (uid, CONSENT_VERSION, now.isoformat()))
+        else:
+            login = field(obj,'login',200).lower()
+            password = field(obj,'password',128,trim=False)
+            try:
+                phone = normalize_phone(login)
+            except ValueError:
+                phone = ''
+            record = db.execute('SELECT id,password FROM accounts WHERE login=? OR email=? OR phone=?',(login,login,phone)).fetchone()
+            expected = record['password'] if record else '00'*16+':'+'0'*128
+            if not hmac.compare_digest(expected,password_hash(password,expected.split(':')[0])):
+                raise ValueError('Проверьте логин и пароль.')
+            uid = record['id']
+        new = secrets.token_urlsafe(32)
+        db.execute('DELETE FROM sessions WHERE token=? OR expires<=?',(token,int(time.time())))
+        db.execute('INSERT INTO sessions VALUES(?,?,?)',(hashlib.sha256(new.encode()).hexdigest(),uid,int(time.time())+604800))
+        cookies.append(set_cookie(handler,'motor_session',new,604800))
+        return {'user':dict(db.execute('SELECT id,login,email,phone,role FROM accounts WHERE id=?',(uid,)).fetchone())}
+    if post and path=='/api/shop/logout':
+        db.execute('DELETE FROM sessions WHERE token=?',(token,))
+        cookies.append(set_cookie(handler,'motor_session','',0))
+        return {}
+    if post and path=='/api/shop/event':
+        column = {'view':'views','product':'products','action':'clicks'}.get(obj.get('kind'))
+        if not column:
+            raise ValueError('Неизвестное событие.')
+        visitor = cookie_value(handler,'motor_visit')
+        if not re.fullmatch(r'[A-Za-z0-9_-]{22}',visitor):
+            visitor = secrets.token_urlsafe(16)
+            cookies.append(set_cookie(handler,'motor_visit',visitor,604800))
+        db.execute(f'INSERT INTO events(day,visitor,{column}) VALUES(?,?,1) ON CONFLICT(day,visitor) DO UPDATE SET {column}={column}+1',(now.date().isoformat(),visitor))
+        return {}
+    if post and path=='/api/shop/quote':
+        item = product(obj)
+        return {**delivery(obj),'price':item['price_rub']}
+    if post and path=='/api/shop/order':
+        if not user or user['role']!='customer':
+            raise PermissionError()
+        request_id=field(obj,'requestId',80)
+        db.execute('BEGIN IMMEDIATE')
+        existing=db.execute('SELECT id,created,details FROM orders WHERE customer=? AND request_id=?',(user['id'],request_id)).fetchone()
+        if existing:
+            return dict(id=existing['id'],created=existing['created'],**json.loads(existing['details']))
+        item = product(obj)
+        when = dt.datetime.strptime(field(obj,'when',16),'%Y-%m-%dT%H:%M').replace(tzinfo=MSK)
+        if when < now+dt.timedelta(hours=1) or not 0 <= (when.date()-now.date()).days < 7:
+            raise ValueError('Выберите доставку на ближайшие 7 дней, не раньше чем через час по времени Пскова.')
+        quote = delivery(obj)
+        price = item['price_rub']
+        order = dict(product=item['name'],price=price,**quote,total=round(price+quote['delivery'],2), status=PENDING,
+                     name=field(obj,'name',150), phone=normalize_phone(field(obj,'phone',24)), address=field(obj,'address',260),
+                     lat=float(obj['lat']),lon=float(obj['lon']),when=when.isoformat())
+        oid = secrets.token_hex(6).upper()
+        created = now.isoformat()
+        db.execute('INSERT INTO orders VALUES(?,?,?,?,?)',(oid,user['id'],request_id,created,json.dumps(order,ensure_ascii=False)))
+        return dict(id=oid,created=created,**order)
+    if not post and path=='/api/shop/orders':
+        if not user:
+            raise PermissionError()
+        rows = db.execute('SELECT id,created,details FROM orders ORDER BY created DESC') if user['role']=='owner' else db.execute('SELECT id,created,details FROM orders WHERE customer=? ORDER BY created DESC',(user['id'],))
+        return {'orders':[dict(id=r['id'],created=r['created'],**json.loads(r['details'])) for r in rows]}
+    if not post and path=='/api/shop/stats':
+        if not user or user['role']!='owner':
+            raise PermissionError()
+        since=(now.date()-dt.timedelta(days=6)).isoformat()
+        series=[dict(r) for r in db.execute('SELECT day,COUNT(*) AS visitors,SUM(views) AS views,SUM(products) AS products,SUM(clicks) AS clicks FROM events WHERE day>=? GROUP BY day ORDER BY day',(since,))]
+        unique=db.execute('SELECT COUNT(DISTINCT visitor) FROM events WHERE day>=?',(since,)).fetchone()[0]
+        return dict(series=series,unique=unique)
+    raise LookupError()
+
+if __name__=='__main__':
+    provision()

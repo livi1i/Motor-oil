@@ -1,15 +1,21 @@
 import http.server, pathlib, urllib.parse, mimetypes, os
+import shop_api
 ROOT=pathlib.Path(__file__).resolve().parent
 class Handler(http.server.BaseHTTPRequestHandler):
  def do_HEAD(self):self.serve(False)
- def do_GET(self):self.serve(True)
+ def do_GET(self):
+  if self.path.startswith('/api/shop/'):shop_api.api(self)
+  else:self.serve(True)
+ def do_POST(self):
+  if self.path.startswith('/api/shop/'):shop_api.api(self)
+  else:self.send_error(404)
  def serve(self,body):
   relative=urllib.parse.unquote(urllib.parse.urlsplit(self.path).path).lstrip('/') or 'index.html'
-  if not(relative in ('index.html','about.html','robots.txt','data/research/locations.json','data/reviews/photo-reviews.json') or relative.startswith(('src/','public/','assets/images/','assets/videos/'))):self.send_error(404);return
+  if not(relative in ('index.html','about.html','privacy.html','consent.html','robots.txt','data/research/locations.json','data/reviews/photo-reviews.json') or relative.startswith(('src/','public/','assets/images/','assets/videos/'))):self.send_error(404);return
   target=(ROOT/relative).resolve()
   if not target.is_relative_to(ROOT) or not target.is_file():self.send_error(404);return
   clean=target.relative_to(ROOT).as_posix()
-  if not(clean in ('index.html','about.html','robots.txt','data/research/locations.json','data/reviews/photo-reviews.json') or clean.startswith(('src/','public/','assets/images/','assets/videos/'))):self.send_error(404);return
+  if not(clean in ('index.html','about.html','privacy.html','consent.html','robots.txt','data/research/locations.json','data/reviews/photo-reviews.json') or clean.startswith(('src/','public/','assets/images/','assets/videos/'))):self.send_error(404);return
   size=target.stat().st_size;start=0;end=size-1;partial=False
   range_header=self.headers.get('Range','')
   if range_header.startswith('bytes='):
@@ -31,4 +37,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
       self.wfile.write(data);remaining-=len(data)
    except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):pass
  def log_message(self,*args):pass
-http.server.ThreadingHTTPServer(('127.0.0.1',57005),Handler).serve_forever()
+if __name__=='__main__':
+ shop_api.setup()
+ http.server.ThreadingHTTPServer(('127.0.0.1',int(os.getenv('MOTOR_SHOP_PORT','57005'))),Handler).serve_forever()

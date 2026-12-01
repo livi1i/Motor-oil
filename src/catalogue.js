@@ -1,3 +1,5 @@
+import { catalogueAction, deliveryAvailable, deliveryStock, trackProduct } from './shop.js';
+import { mountCategoryMenu } from './category-menu.js';
 import { bindVkInquiry } from './vk-inquiry.js';
 export const normalizeOil=value=>String(value??'').toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/\s+/g,' ').trim();
 const compactSearch = value => normalizeOil(value).replace(/[^\p{L}\p{N}]+/gu, '');
@@ -65,13 +67,43 @@ function frameGridPhoto(image, frame) {
 export async function mountOilCatalogue({openShops=()=>{}}={}){
  const grid=document.querySelector('#oil-grid'),result=document.querySelector('#oil-results'),empty=document.querySelector('#oil-empty'),more=document.querySelector('#oil-more'),reset=document.querySelector('#oil-reset');
  const noResults = document.querySelector('#oil-no-results');
- const query=document.querySelector('#oil-search'),brand=document.querySelector('#oil-brand'),volume=document.querySelector('#oil-volume'),sae=document.querySelector('#oil-sae'),dialog=document.querySelector('#oil-dialog');let items=[],shown=12,selected=null,opener=null;
+ const query=document.querySelector('#oil-search'),brand=document.querySelector('#oil-brand'),volume=document.querySelector('#oil-volume'),sae=document.querySelector('#oil-sae'),dialog=document.querySelector('#oil-dialog');let entries={},items=[],shown=12,selected=null,opener=null;
  const entranceObserver=typeof IntersectionObserver==='function'?new IntersectionObserver((entries,observer)=>{
   if(grid.dataset.oilEntrance!=='pending'||!entries.some(entry=>entry.isIntersecting))return;
   grid.dataset.oilEntrance='playing';
   observer.disconnect();
  }):null;
  const category=document.querySelector('#product-category');
+ let syncCategoryMenu;
+ const oilCategories = new Set(['Моторные масла', 'Трансмиссионные масла и жидкости']);
+ const volumeCategories = new Set([...oilCategories, 'Автохимия и уход', 'Технические жидкости']);
+ const categoryFilters = [
+   { control: brand, key: 'brand', format: String, valid: value => Boolean(value?.trim()) },
+   { control: volume, key: 'volume_liters', format: volumeLabel, categories: volumeCategories,
+     valid: value => Number.isFinite(value) && value > 0 },
+   { control: sae, key: 'sae', format: String, categories: oilCategories,
+     valid: value => /^(?:0|5|10|15|20|25|70|75|80|85)W-(?:8|12|16|20|30|40|50|60|75|80|85|90|110|140|190|250)$/.test(value) },
+ ];
+ const filterMenus = new Map(categoryFilters.map(({ control }) => [control, mountCategoryMenu(control, control.id + '-label')]));
+ function syncCategoryFilters() {
+   const products = category.value ? items.filter(item => catalogGroup(item) === category.value) : [];
+   for (const { control, key, format, categories, valid } of categoryFilters) {
+     const values = !categories || categories.has(category.value)
+       ? [...new Set(products.map(item => item[key]).filter(valid))]
+       : [];
+     values.sort((a, b) => key === 'volume_liters' ? a - b : a.localeCompare(b, 'ru'));
+     control.replaceChildren(control.options[0]);
+     for (const value of values) {
+       const option = el('option', '', format(value));
+       option.value = value;
+       control.append(option);
+     }
+     control.value = '';
+     control.disabled = values.length === 0;
+     control.closest('label').hidden = control.disabled;
+     filterMenus.get(control)();
+   }
+ }
  const filters=()=>({query:query.value,brand:brand.value,volume:volume.value,sae:sae.value,category:category.value});
  function photo(item, className) {
    if (!item.image?.path) return el('span', 'oil-no-photo', 'Изображение уточняется');
@@ -92,17 +124,32 @@ export async function mountOilCatalogue({openShops=()=>{}}={}){
    }
    return image;
  }
- function openItem(item,button){selected=item;opener=button;const target=document.querySelector('#oil-detail');target.replaceChildren();const media=el('div','oil-detail-media');media.append(photo(item,'oil-detail-image'));const text=el('div','oil-detail-copy');text.append(el('p','oil-detail-brand',item.brand));const title=el('h2','',productDisplayName(item));title.id='oil-dialog-title';text.append(title);const specs=el('p','oil-detail-spec',[item.sae,volumeLabel(item.volume_liters)].filter(Boolean).join(' · '));text.append(specs,el('p','oil-detail-price',money(item.price_rub)+(item.sale_unit==='л'&&item.price_rub!=null?' / л':item.sale_unit==='см'&&item.price_rub!=null?' / ед. учёта':'')));if(item.inventory_price_source && item.price_rub != null)text.append(el('p','oil-price-date','Цена по отчёту от 26.11.2026 · магазин на ул. Киселёва'));if(item.price_valid_from)text.append(el('p','oil-price-date','Цена указана с '+item.price_valid_from.split('-').reverse().join('.')+'.')); if(item.image?.required_caption)text.append(el('p','oil-photo-note',item.image.required_caption));const overview=el('div','oil-detail-overview');overview.append(media,text);target.append(overview);document.querySelector('#oil-question').value='';document.querySelector('#oil-request-result').hidden=true;dialog.showModal();}
+ function openItem(item,button){selected=item;opener=button;const target=document.querySelector('#oil-detail');target.replaceChildren();const media=el('div','oil-detail-media');media.append(photo(item,'oil-detail-image'));const text=el('div','oil-detail-copy');text.append(el('p','oil-detail-brand',item.brand));const title=el('h2','',productDisplayName(item));title.id='oil-dialog-title';text.append(title);const specs=el('p','oil-detail-spec',[item.sae,volumeLabel(item.volume_liters)].filter(Boolean).join(' · '));text.append(specs,el('p','oil-detail-price',money(item.price_rub)+(item.sale_unit==='л'&&item.price_rub!=null?' / л':item.sale_unit==='см'&&item.price_rub!=null?' / ед. учёта':'')));if(item.inventory_price_source && item.price_rub != null)text.append(el('p','oil-price-date','Цена по отчёту от 26.11.2026 · магазин на ул. Киселёва'));if(item.price_valid_from)text.append(el('p','oil-price-date','Цена указана с '+item.price_valid_from.split('-').reverse().join('.')+'.')); if(item.image?.required_caption)text.append(el('p','oil-photo-note',item.image.required_caption));const overview=el('div','oil-detail-overview');overview.append(media,text);target.append(overview);trackProduct();document.querySelector('#oil-question').value='';document.querySelector('#oil-request-result').hidden=true;dialog.showModal();}
  function render(enter=false){
   entranceObserver?.disconnect();
   delete grid.dataset.oilEntrance;
-  const found=filterOils(items,filters());
+  const selectedFilters=filters();
+  const found=filterOils(items,selectedFilters);
+  if(!selectedFilters.category){
+   const groupOrder=['Моторные масла','Трансмиссионные масла и жидкости'];
+   const rank=item=>{
+    const index=groupOrder.indexOf(catalogGroup(item));
+    return index===-1?groupOrder.length:index;
+   };
+   found.sort((a,b)=>rank(a)-rank(b));
+  }
   grid.replaceChildren();
   for(const [index,item] of found.slice(0,shown).entries()){
    const article=el('article','oil-card');
    article.dataset.oilId=item.id;
    if(enter)article.style.setProperty('--oil-enter-delay',index*36+'ms');
-   const button=el('button','oil-card-open');button.type='button';button.setAttribute('aria-label',[item.brand,productDisplayName(item),item.sae,volumeLabel(item.volume_liters),money(item.price_rub)].filter(Boolean).join(', '));const media=el('div','oil-card-media');media.append(photo(item,'oil-card-image'));const body=el('div','oil-card-body');if(item.brand&&!item.catalog_group)body.append(el('span','oil-card-brand',item.brand));body.append(el('h3','oil-card-name',productDisplayName(item)),el('span','oil-card-spec',[item.sae,volumeLabel(item.volume_liters)].filter(Boolean).join(' · ')));if(item.image?.required_caption)body.append(el('span','oil-photo-note',item.image.required_caption));const bottom=el('div','oil-card-bottom');bottom.append(el('strong','oil-card-price',money(item.price_rub)+(item.sale_unit==='л'&&item.price_rub!=null?' / л':item.sale_unit==='см'&&item.price_rub!=null?' / ед. учёта':'')),el('span','oil-card-arrow','↗'));if(item.volume_liters != null)media.append(el('span','oil-card-volume',volumeLabel(item.volume_liters)));const specLabel=el('span','oil-card-category',item.category?.toUpperCase() || (item.catalog_group ? catalogGroup(item).toUpperCase() : 'МОТОРНОЕ МАСЛО'));body.prepend(specLabel);button.append(media,body,bottom);button.addEventListener('click',()=>openItem(item,button));article.append(button);grid.append(article);
+   const button=el('button','oil-card-open');button.type='button';button.setAttribute('aria-label',[item.brand,productDisplayName(item),item.sae,volumeLabel(item.volume_liters),item.price_rub>0?money(item.price_rub):null].filter(Boolean).join(', '));const media=el('div','oil-card-media');media.append(photo(item,'oil-card-image'));const body=el('div','oil-card-body');if(item.brand&&!item.catalog_group)body.append(el('span','oil-card-brand',item.brand));body.append(el('h3','oil-card-name',productDisplayName(item)),el('span','oil-card-spec',[item.sae,volumeLabel(item.volume_liters)].filter(Boolean).join(' · ')));if(item.image?.required_caption)body.append(el('span','oil-photo-note',item.image.required_caption));const bottom=el('div','oil-card-bottom');const price=el('div','oil-card-price-slot');if(item.price_rub>0)price.append(el('strong','oil-card-price',money(item.price_rub)+(item.sale_unit==='л'?' / л':item.sale_unit==='см'?' / ед. учёта':'')));bottom.append(price);if(item.volume_liters != null)media.append(el('span','oil-card-volume',volumeLabel(item.volume_liters)));const specLabel=el('span','oil-card-category',item.category?.toUpperCase() || (item.catalog_group ? catalogGroup(item).toUpperCase() : 'МОТОРНОЕ МАСЛО'));body.prepend(specLabel);button.append(media,body);
+   bottom.append(catalogueAction(item, productDisplayName(item), entries, question=>{
+    openItem(item,button);
+    const field=document.querySelector('#oil-question');
+    field.value=question;
+    field.focus();
+   }));button.addEventListener('click',()=>openItem(item,button));article.append(button,bottom);grid.append(article);
   }
   if(enter&&found.length){
    grid.dataset.oilEntrance=entranceObserver?'pending':'playing';
@@ -110,7 +157,9 @@ export async function mountOilCatalogue({openShops=()=>{}}={}){
   }
   const active=Object.values(filters()).some(Boolean);result.textContent='Найдено: '+found.length;reset.hidden=!active;empty.hidden=items.length>0;noResults.hidden=!items.length||found.length>0;more.hidden=shown>=found.length;more.textContent='Показать ещё ('+Math.min(12,Math.max(0,found.length-shown))+')';}
  function changed(){shown=12;render();}
- query.addEventListener('input',changed);for(const control of [brand,volume,sae,category])control.addEventListener('change',changed);reset.addEventListener('click',()=>{query.value=brand.value=volume.value=sae.value=category.value='';changed();});more.addEventListener('click',()=>{shown+=12;render();});dialog.addEventListener('click',event=>{if(event.target===dialog){const box=dialog.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)dialog.close();}});dialog.addEventListener('close',()=>opener?.focus({preventScroll:true}));
+ query.addEventListener('input',changed);for(const control of [brand,volume,sae])control.addEventListener('change',changed);
+ category.addEventListener('change',()=>{syncCategoryFilters();changed();});
+ reset.addEventListener('click',()=>{query.value=category.value='';syncCategoryMenu?.();syncCategoryFilters();changed();});more.addEventListener('click',()=>{shown+=12;render();});dialog.addEventListener('click',event=>{if(event.target===dialog){const box=dialog.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)dialog.close();}});dialog.addEventListener('close',()=>opener?.focus({preventScroll:true}));
  const requestText=document.querySelector('#oil-request-text');
  const resetVkInquiry=bindVkInquiry({
   text:requestText,
@@ -124,8 +173,23 @@ export async function mountOilCatalogue({openShops=()=>{}}={}){
    const response=await fetch('./public/data/'+name+'.json');
    if(!response.ok)throw Error('catalogue');
    return response.json();
- }));items=feeds.flatMap(feed=>feed.items||[]);
+ }));
+ entries=await deliveryStock;
+ const [legacy, inventory]=feeds.map(feed=>feed.items||[]);
+ const normalizeName=value=>' '+String(value||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';
+ const matched=new Map();
+ for(const oil of legacy){
+   if(!oil.brand||!oil.sae||!oil.volume_liters||!oil.name)continue;
+   const matches=inventory.filter(item=>item.catalog_group==='Моторные масла' &&
+     normalizeName(item.brand)===normalizeName(oil.brand) && item.sae===oil.sae &&
+     item.volume_liters===oil.volume_liters && normalizeName(item.name).includes(normalizeName(oil.name)));
+   if(matches.length===1 && !matched.has(matches[0].id))matched.set(matches[0].id,oil.id);
+ }
+ const duplicates=new Set(matched.values());
+ items=[...legacy.filter(item=>!duplicates.has(item.id)),...inventory]
+   .sort((a,b)=>Number(deliveryAvailable(b,entries))-Number(deliveryAvailable(a,entries))
+   || Number(Boolean(b.image?.path))-Number(Boolean(a.image?.path)));
  for(const name of [...new Set(items.map(catalogGroup))].sort((a,b)=>a.localeCompare(b,'ru'))){
    const option=el('option','',name);option.value=name;category.append(option);
- }if(items.length){for(const [control,key,format] of [[brand,'brand',x=>x],[volume,'volume_liters',volumeLabel],[sae,'sae',x=>x]]){const values=[...new Set(items.map(item=>item[key]).filter(value=>value!==null&&value!==undefined&&value!==''))].sort((a,b)=>key==='volume_liters'?a-b:String(a).localeCompare(String(b)));for(const value of values){const option=el('option','',format(value));option.value=value;control.append(option);}}render(true);}else{result.textContent='Каталог подготавливается.';}}catch{result.textContent='Каталог временно недоступен.';empty.textContent='Попробуйте открыть его позже.';}
+ }if(items.length){syncCategoryMenu=mountCategoryMenu(category,'product-category-label');syncCategoryFilters();render(true);}else{result.textContent='Каталог подготавливается.';}}catch{result.textContent='Каталог временно недоступен.';empty.textContent='Попробуйте открыть его позже.';}
 }

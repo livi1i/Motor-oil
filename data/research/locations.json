@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "business": "Motor Oil",
-  "scope": "Five supplied Motor Oil locations only. User classifications and URL coordinates; independently opened primary cards for addresses/name/type. No pricing/contact/hours scope.",
+  "business": "Мотор",
+  "scope": "Five supplied Мотор locations only. User classifications and URL coordinates; independently opened primary cards for addresses/name/type. No pricing/contact/hours scope.",
   "status": "pending_fact_checker",
   "integration_allowed": false,
   "checked_at": "2026-11-05T18:17:14.096151+00:00",
@@ -13,7 +13,7 @@
   "locations": [
     {
       "id": "70000001043352451",
-      "name": "Motor Oil",
+      "name": "Мотор",
       "type": "sto",
       "type_label": "СТО",
       "city": "Псков",
@@ -35,7 +35,7 @@
     },
     {
       "id": "12666903233200792",
-      "name": "Motor Oil",
+      "name": "Мотор",
       "type": "sto",
       "type_label": "СТО",
       "city": "Псков",
@@ -57,7 +57,7 @@
     },
     {
       "id": "12666903233200819",
-      "name": "Motor Oil",
+      "name": "Мотор",
       "type": "oils",
       "type_label": "Магазин масел",
       "city": "Псков",
@@ -79,7 +79,7 @@
     },
     {
       "id": "70000001053079552",
-      "name": "Motor Oil",
+      "name": "Мотор",
       "type": "oils",
       "type_label": "Магазин масел",
       "city": "Псков",
@@ -101,7 +101,7 @@
     },
     {
       "id": "70000001049590525",
-      "name": "Motor Oil",
+      "name": "Мотор",
       "type": "wash",
       "type_label": "Мойка",
       "city": "Псков",
