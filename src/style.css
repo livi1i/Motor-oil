@@ -1753,3 +1753,8 @@ footer .legal span { margin-top: 0; }
 .shop-totals { display: grid; gap: 5px; padding: 14px 0; border-top: 1px solid var(--line); }
 .shop-totals > span { color: var(--muted); font-weight: 400; }
 .shop-totals > strong { color: #fff; font-size: clamp(24px, 5vw, 36px); line-height: 1.15; font-weight: 750; }
+
+@media (max-width: 600px) {
+  .header nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: 100%; }
+  .header nav a { min-width: 0; padding-inline: 4px; text-align: center; white-space: normal; }
+}
