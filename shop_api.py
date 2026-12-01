@@ -17,6 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parent
 DATA = ROOT / 'public' / 'data'
 MSK = dt.timezone(dt.timedelta(hours=3))
 PENDING = 'Ожидает оплаты'
+ORDER_OUTCOMES = {'declined': 'Отклонён', 'delivered': 'Доставлен'}
 CONSENT_VERSION = '2026-12-01'
 DB = pathlib.Path(os.environ.get('MOTOR_SHOP_DB', str(pathlib.Path(os.environ.get('LOCALAPPDATA', pathlib.Path.home())) / 'MotorPskov' / 'shop.sqlite3')))
 
@@ -201,6 +202,9 @@ def dispatch(handler,path,obj,db,cookies):
         db.execute('DELETE FROM sessions WHERE token=?',(token,))
         cookies.append(set_cookie(handler,'motor_session','',0))
         return {}
+    if post and path=='/api/shop/disable-analytics':
+        cookies.append(set_cookie(handler,'motor_visit','',0))
+        return {}
     if post and path=='/api/shop/event':
         column = {'view':'views','product':'products','action':'clicks'}.get(obj.get('kind'))
         if not column:
@@ -235,6 +239,26 @@ def dispatch(handler,path,obj,db,cookies):
         created = now.isoformat()
         db.execute('INSERT INTO orders VALUES(?,?,?,?,?)',(oid,user['id'],request_id,created,json.dumps(order,ensure_ascii=False)))
         return dict(id=oid,created=created,**order)
+    if post and path=='/api/shop/order-status':
+        if not user or user['role']!='owner':
+            raise PermissionError()
+        oid = field(obj,'id',80)
+        outcome = ORDER_OUTCOMES.get(field(obj,'action',16))
+        if outcome is None:
+            raise ValueError('Выберите действие с заказом.')
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute('SELECT details FROM orders WHERE id=?',(oid,)).fetchone()
+        if row is None:
+            raise LookupError()
+        details = json.loads(row['details'])
+        if details['status'] == outcome:
+            return {'id':oid,'status':outcome}
+        if details['status'] in ORDER_OUTCOMES.values():
+            raise ValueError('Этот заказ уже закрыт. Обновите список.')
+        details['status'] = outcome
+        details['statusUpdatedAt'] = now.isoformat()
+        db.execute('UPDATE orders SET details=? WHERE id=?',(json.dumps(details,ensure_ascii=False),oid))
+        return {'id':oid,'status':outcome}
     if not post and path=='/api/shop/orders':
         if not user:
             raise PermissionError()

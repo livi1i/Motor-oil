@@ -1243,11 +1243,16 @@ footer > .wrap { max-width: 900px; }
   margin-bottom: 20px;
 }
 .service-addresses .filter {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
   width: 100%;
   min-height: 48px;
   padding: 10px 12px;
   white-space: normal;
 }
+.service-address-kind { font-size: 15px; }
+.service-address-name { font-size: 13px; }
 .service-addresses .filter[aria-pressed="true"] {
   border-color: var(--action);
   background: #361e20;
@@ -1757,4 +1762,44 @@ footer .legal span { margin-top: 0; }
 @media (max-width: 600px) {
   .header nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: 100%; }
   .header nav a { min-width: 0; padding-inline: 4px; text-align: center; white-space: normal; }
+}
+
+.shop-order-filters, .shop-order-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.shop-order-actions { margin-top: 6px; }
+.shop-order-status { color: var(--muted); font-size: 13px; font-weight: 650; }
+.shop-order[data-status="delivered"] .shop-order-status { color: #a9dfb4; }
+.shop-order[data-status="declined"] .shop-order-status { color: #ff9fa7; }
+.shop-dialog:has(.shop-owner-panel) .shop-button {
+  background: #242424;
+  border-color: #575454;
+}
+.shop-dialog:has(.shop-owner-panel) .shop-button:is(.shop-primary, [aria-pressed=true], :hover, :focus-visible) {
+  background: var(--catalogue-action-red);
+  border-color: var(--catalogue-action-border);
+  color: #fff;
+}
+
+.cookie-notice[hidden] { display: none; }
+.cookie-notice {
+  position: fixed;
+  z-index: 1150;
+  inset: auto max(12px, env(safe-area-inset-right, 0px)) calc(var(--dock-space) + 10px + env(safe-area-inset-bottom, 0px)) auto;
+  width: min(390px, calc(100% - 24px));
+  padding: clamp(14px, 3vw, 22px);
+  border: 1px solid #6d363d;
+  border-radius: 16px;
+  background: #242020;
+  color: var(--ink);
+  box-shadow: 0 12px 32px #0008;
+}
+.about-page .cookie-notice { bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+.cookie-notice h2 { margin: 0; font-size: 19px; }
+.cookie-notice p { margin: 6px 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.cookie-notice a, .cookie-settings { text-decoration: underline; text-underline-offset: 3px; }
+.cookie-notice a { font-size: 12px; }
+.cookie-notice-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.cookie-notice-actions .shop-primary:is(:hover, :focus-visible) { background: var(--catalogue-action-red); }
+.cookie-settings { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+@media (max-height: 440px) {
+  .cookie-notice { bottom: max(8px, env(safe-area-inset-bottom, 0px)); max-height: 70dvh; overflow: auto; }
 }

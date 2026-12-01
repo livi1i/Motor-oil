@@ -21,10 +21,13 @@ async function api(path, body) {
   return result;
 }
 
+const cookiePreferenceKey = 'motor-cookie-choice-v1';
+let cookiePreference;
+try { cookiePreference = localStorage.getItem(cookiePreferenceKey); } catch {}
 let events = Promise.resolve();
 function track(kind) {
-  if (pagesPreview) return;
-  events = events.then(() => api('event', { kind })).catch(() => {});
+  if (pagesPreview || cookiePreference !== "analytics") return;
+  events = events.then(() => cookiePreference === 'analytics' && api('event', { kind })).catch(() => {});
 }
 
 function dialog(id) {
@@ -197,7 +200,45 @@ const stock = header && document.querySelector('#oil-dialog')
   ? fetch('./public/data/delivery-stock.json').then(r => r.ok ? r.json() : {}).catch(() => ({}))
   : Promise.resolve({});
 
-if (header) track('view');
+function mountCookieNotice() {
+  const panel = el('aside', '', 'cookie-notice');
+  panel.setAttribute('aria-labelledby', 'cookie-notice-title');
+  panel.hidden = true;
+  const title = el('h2','Файлы cookie');
+  title.id = 'cookie-notice-title';
+  const info = el('p','Необходимые cookie помогают сохранять вход. С вашего согласия мы также считаем посещения сайта.');
+  const policy = el('a','Политика конфиденциальности');
+  policy.href = './privacy.html';
+  const controls = el('div','', 'cookie-notice-actions');
+  const footer = document.querySelector('footer .legal');
+  const settings = button('Настройки cookie', () => {
+    panel.hidden = false;
+    controls.querySelector('button').focus();
+  });
+  settings.className = 'cookie-settings';
+  footer?.append(settings);
+
+  function choose(value) {
+    const changed = cookiePreference !== value;
+    cookiePreference = value;
+    try { localStorage.setItem(cookiePreferenceKey, value); } catch {}
+    if(changed && value === 'analytics') track('view');
+    if(value === 'necessary' && !pagesPreview) events=events.then(()=>api('disable-analytics',{})).catch(()=>{});
+    const focusInside = panel.contains(document.activeElement);
+    panel.hidden = true;
+    if(focusInside) settings.focus({preventScroll:true});
+  }
+  controls.append(button('Только необходимые', () => choose('necessary')),
+    button('Принять все', () => choose('analytics'), true));
+  panel.append(title, info, policy, controls);
+  document.body.append(panel);
+  panel.hidden = cookiePreference === 'necessary' || cookiePreference === 'analytics';
+}
+
+if (header) {
+  track('view');
+  mountCookieNotice();
+}
 document.addEventListener('click', event => {
   if (event.target instanceof Element && event.target.closest('button, a')) track('action');
 });
@@ -280,9 +321,13 @@ async function openAccount(done) {
   } catch (error) { message.textContent = error.message; }
 }
 
-function orderCard(order, owner) {
+const orderOutcome = { 'Доставлен': 'delivered', 'Отклонён': 'declined' };
+const orderGroup = order => orderOutcome[order.status] || 'pending';
+
+function orderCard(order, owner, onUpdate) {
   const card = el('article', '', 'shop-order');
-  card.append(el('span', 'Заказ № ' + order.id + ' · ' + order.status, 'shop-muted'),
+  card.dataset.status = orderGroup(order);
+  card.append(el('span', 'Заказ № ' + order.id + ' · ' + order.status, 'shop-order-status'),
     el('h3', order.product), el('p', 'Желаемое время: ' + dates.format(new Date(order.when))),
     el('p', 'Адрес: ' + order.address),
     el('p', (order.total == null ? 'Цена товара уточняется' : money.format(order.total)) + ' · доставка ' + money.format(order.delivery)),
@@ -293,6 +338,25 @@ function orderCard(order, owner) {
     pin.target = '_blank';
     pin.rel = 'noopener noreferrer';
     card.append(el('p', order.name + ' · ' + order.phone), pin);
+    if (orderGroup(order) === 'pending') {
+      const actions = el('div', '', 'shop-order-actions');
+      const message = status();
+      async function change(action) {
+        if (action === 'declined' && !window.confirm('Отклонить этот заказ? Покупатель увидит статус «Отклонён».')) return;
+        for (const control of actions.querySelectorAll('button')) control.disabled = true;
+        message.textContent = '';
+        try {
+          const updated = await api('order-status',{id:order.id,action});
+          onUpdate(updated);
+        } catch (error) {
+          message.textContent = error.message;
+          for (const control of actions.querySelectorAll('button')) control.disabled = false;
+        }
+      }
+      actions.append(button('Подтвердить доставку', () => change('delivered'), true),
+        button('Отклонить заказ', () => change('declined')));
+      card.append(actions,message);
+    }
   }
   return card;
 }
@@ -324,6 +388,25 @@ function dashboard() {
   const panel = el('div', '', 'shop-panel');
   const controls = el('div', '', 'shop-tabs');
   let loadId = 0;
+  let filter = 'all';
+  function renderOrders(orders) {
+    panel.replaceChildren();
+    if (owner) {
+      const filters = el('div', '', 'shop-order-filters');
+      for (const [key,label] of [['all','Все'],['pending','Открытые'],['delivered','Доставленные'],['declined','Отклонённые']]) {
+        const node = button(label, () => { filter=key; renderOrders(orders); });
+        node.setAttribute('aria-pressed',String(filter===key));
+        filters.append(node);
+      }
+      panel.append(filters);
+    }
+    const shown = orders.filter(order => filter==='all' || orderGroup(order)===filter);
+    if (!shown.length) panel.append(el('p','Заказов в этом списке пока нет.','shop-muted'));
+    panel.append(...shown.map(order => orderCard(order,owner,updated => {
+      Object.assign(order,updated);
+      if (controls.querySelector('[data-section="orders"]').getAttribute('aria-pressed')==='true') renderOrders(orders);
+    })));
+  }
   async function show(section) {
     const id = ++loadId;
     for (const tab of controls.querySelectorAll('[data-section]')) tab.setAttribute('aria-pressed', String(tab.dataset.section === section));
@@ -333,8 +416,7 @@ function dashboard() {
       if (id !== loadId) return;
       panel.replaceChildren();
       if (section === 'orders') {
-        if (result.orders.length) panel.append(...result.orders.map(order => orderCard(order, owner)));
-        else panel.append(el('p', 'Заказов пока нет.', 'shop-muted'));
+        renderOrders(result.orders);
       } else {
         panel.append(el('p', 'За последние 7 дней', 'shop-muted'));
         chart(result, panel);
@@ -352,6 +434,7 @@ function dashboard() {
     try { await api('logout', {}); user = null; auth('login'); }
     catch (error) { panel.textContent = error.message; }
   }));
+  if (owner) panel.classList.add('shop-owner-panel');
   account.content.append(controls, panel);
   show('orders');
 }
