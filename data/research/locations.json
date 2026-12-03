@@ -15,9 +15,9 @@
       "id": "70000001043352451",
       "name": "Мотор",
       "type": "sto",
-      "type_label": "СТО",
+      "type_label": "Шиномонтаж",
       "city": "Псков",
-      "address": "Инженерная улица, 102 к31",
+      "address": "Инженерная улица, 102",
       "lat": 57.839824,
       "lng": 28.355771,
       "cardURL": "https://2gis.ru/pskov/firm/70000001043352451",
@@ -124,7 +124,7 @@
   ],
   "wash_address_missing": false,
   "limitations": [
-    "Snapshot banner simplifies first STO address to Инженерная,102; card is more precise:102к31. Use precise observed card address.",
+    "Тип обслуживания и отображаемый адрес на Инженерной обновлены по уточнению пользователя от 03.12.2026.",
     "Coordinates come from user links, not an invented geocode.",
     "First user link display text had a malformed latitude; actual href and explicit task use57.839824.",
     "2GIS web crawl recency ranges from last week to6months; report observation date honestly without asserting live accuracy."

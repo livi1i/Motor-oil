@@ -41,7 +41,7 @@ function updateHeaderHours(){
   const shownBranches=partiallyOpen?branches.filter(branch=>branch.state==='open'):branches;
   const schedules=[...new Set(shownBranches.map(branch=>branch.hours).filter(Boolean))];
   const label=state==='unknown'?'График уточняется':state==='open'?'Открыто':'Закрыто';
-  const summary=[label,partiallyOpen?shownBranches[0].address.replace(' улица','').replace('Улица ',''):'',schedules.join(' / ')].filter(Boolean).join(' · ');
+  const summary=[label,partiallyOpen?shownBranches[0].address:'',schedules.join(' / ')].filter(Boolean).join(' · ');
   const renderKey=JSON.stringify({summary,branches});
   if(renderKey===renderedHours)return;
   renderedHours=renderKey;
@@ -318,7 +318,7 @@ for(const item of serviceCards){
 }
 const serviceNormalize=text=>text.toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/\s+/g,' ').trim();
 function searchServices(){
- const tyres=serviceAddress.dataset.serviceAddress==='sovetskaya';
+ const tyres=serviceAddress.dataset.serviceAddress==='engineering';
  wheelControl.hidden=!tyres;
  serviceTools.hidden=tyres;
  categoryNav.hidden=tyres;
