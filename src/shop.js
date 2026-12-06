@@ -555,13 +555,22 @@ function openCheckout(item, title) {
     frame.title = 'Яндекс Карты — адрес доставки';
     frame.referrerPolicy = 'strict-origin-when-cross-origin';
     const preview = () => {
-      const query = pagesPreview ? '' : address.value.trim();
+      const query = pagesPreview ? '' : address.value.trim().replace(
+        /(\d)\s*([ABCEHKMOPTX])\b/gi,
+        (_, number, letter) => number + 'АВСЕНКМОРТХ'['ABCEHKMOPTX'.indexOf(letter.toUpperCase())],
+      );
       const params = query
-        ? {mode:'search',text: /псков/i.test(query) ? query : 'Псков, '+query}
+        ? {mode:'search',z:'17',text: /псков/i.test(query) ? query : 'Псков, '+query}
         : {ll:'28.335,57.815',z:'12',l:'map'};
-      frame.src = 'https://yandex.ru/map-widget/v1/?'+new URLSearchParams(params);
+      const url = 'https://yandex.ru/map-widget/v1/?'+new URLSearchParams(params);
+      if (frame.src !== url) frame.src = url;
     };
     map.append(frame);
+    address.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      preview();
+    });
     address.addEventListener('change', preview);
     if (!pagesPreview) mapWrap.append(button('Указать точку для расчёта', event => {
       event.currentTarget.remove();
@@ -571,51 +580,78 @@ function openCheckout(item, title) {
   }
 
   let addressRevision = 0;
-  address.addEventListener('input', () => {
-    addressRevision++;
+  function resetDeliveryPoint() {
     quoteId++;
     point = null;
     submit.disabled = true;
     totalAmount.textContent = 'Выберите адрес доставки';
     totalDetails.textContent = 'Товар: '+money.format(item.price_rub)+' · доставка по Пскову 300 ₽';
+  }
+  address.addEventListener('input', () => {
+    addressRevision++;
+    resetDeliveryPoint();
   });
-  (yandexLoad ??= loadYandexMap().catch(() => null)).then(config => {
+  (yandexLoad ??= loadYandexMap().catch(() => { yandexLoad = null; return null; })).then(config => {
     if (!map.isConnected || !checkout.box.open) return;
     if (!config) return previewMap();
     const ymaps = window.ymaps;
     const instance = new ymaps.Map(map,{center:[57.815,28.335],zoom:12,controls:['zoomControl']});
+    mapInfo.textContent = 'Нажмите на Яндекс Карту, чтобы поставить точку и рассчитать доставку.';
+    const source = el('a','Адресные данные © OpenStreetMap','shop-muted');
+    source.href = 'https://www.openstreetmap.org/copyright';
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+    mapWrap.append(source);
     currentMap = {remove: () => {suggest?.destroy();instance.destroy();}};
-    const pin = new ymaps.Placemark([57.815,28.335],{}, {preset:'islands#redDotIcon'});
+    const pin = new ymaps.Placemark([57.815,28.335],{}, {
+      preset:'islands#redDotIcon', interactivityModel:'default#transparent',
+    });
     let suggest;
-    function selectPoint(coords, zoom) {
+    function showPin(coords, preset) {
       pin.geometry.setCoordinates(coords);
+      pin.options.set('preset',preset);
       if (!instance.geoObjects.getLength()) instance.geoObjects.add(pin);
-      if (zoom) instance.setCenter(coords,16);
-      place(...coords);
     }
+    address.addEventListener('input', () => {
+      instance.geoObjects.remove(pin);
+      mapInfo.textContent = 'Нажмите Enter для поиска адреса или отметьте точку на карте.';
+    });
     async function findAddress(query) {
       if (!query.trim()) return;
       const revision = ++addressRevision;
-      submit.disabled = true;
+      resetDeliveryPoint();
+      instance.geoObjects.remove(pin);
       mapInfo.textContent = 'Ищем адрес…';
       try {
-        const response = await ymaps.geocode(query,{results:1});
+        const {match} = await api('address',{query});
         if (revision !== addressRevision || !map.isConnected || !checkout.box.open) return;
-        const result = response.geoObjects.get(0);
-        if (!result) throw new Error();
-        selectPoint(result.geometry.getCoordinates(),true);
-        mapInfo.textContent = result.getAddressLine();
+        if (!match) {
+          mapInfo.textContent = 'Точный адрес не найден. Уточните населённый пункт и номер дома или поставьте метку вручную.';
+          return;
+        }
+        const coords = [match.lat,match.lon];
+        showPin(coords,'islands#redDotIcon');
+        instance.setCenter(coords,16);
+        mapInfo.textContent = 'Найден адрес: '+match.address+'. При необходимости поправьте точку на карте.';
+        place(...coords);
       } catch {
-        if (revision === addressRevision) mapInfo.textContent = 'Адрес не найден. Уточните адрес или отметьте точку на карте.';
+        if (revision === addressRevision && map.isConnected && checkout.box.open) mapInfo.textContent = 'Поиск по адресу недоступен. Отметьте точку доставки на Яндекс Карте.';
       }
     }
-    address.addEventListener('change', () => {
+    const searchAddress = () => {
       const query = address.value;
-      findAddress(/псков/i.test(query) ? query : 'Псков, '+query);
+      findAddress(query);
+    };
+    address.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing || !address.value.trim()) return;
+      event.preventDefault();
+      searchAddress();
     });
     instance.events.add('click', event => {
       addressRevision++;
-      selectPoint(event.get('coords'),false);
+      const coords = event.get('coords');
+      showPin(coords,'islands#redDotIcon');
+      place(...coords);
       mapInfo.textContent = 'Точка доставки отмечена на карте.';
     });
     if (config.suggest) {

@@ -86,11 +86,66 @@ def ring_contains(lon, lat, ring):
             inside = not inside
     return inside
 
+def in_pskov(lat, lon):
+    return any(ring_contains(lon,lat,rings[0]) and not any(ring_contains(lon,lat,r) for r in rings[1:]) for rings in zone())
+
+
+def address_key(value):
+    value = value.casefold().replace('ё', 'е')
+    value = re.sub(r'\b(?:корпус|корп|к)\.?\s*(?=\d)', 'к', value)
+    value = re.sub(r'\b(?:строение|стр)\.?\s*(?=\d)', 'с', value)
+    value = re.sub(r'\b(?:улица|ул|проспект|просп|переулок|пер|проезд|площадь|пл|набережная|наб|шоссе|дом|д)\b', '', value)
+    value = re.sub(r'[\s,.]+', '', value)
+    return re.sub(r'(?<=\d)[abcehkmoptx](?=\d|[а-я]|$)', lambda m: m[0].translate(str.maketrans('abcehkmoptx', 'авсенкмортх')), value)
+
+
+@functools.lru_cache(maxsize=1)
+def osm_address_index():
+    source = ROOT / 'data' / 'delivery-addresses-osm.json'
+    index = {}
+    for row in json.loads(source.read_text(encoding='utf-8'))['records']:
+        _, street, house, _, _, _ = row
+        index.setdefault(address_key(f'{street} {house}'), []).append(row)
+    return index
+
+
+def find_delivery_address(query):
+    parts = [part.strip() for part in query.split(',') if part.strip()]
+    parts = [part for part in parts if not re.match(r'^(?:кв(?:артира)?|офис|подъезд|этаж)\b', part, re.I)]
+    if not parts:
+        return None
+    parts[0] = re.sub(r'^\s*(?:г(?:ород)?\.?\s+)?псков\b\s*', '', parts[0], flags=re.I)
+    parts = [part for part in parts if part]
+    key = address_key(' '.join(parts))
+    candidates = osm_address_index().get(key, ())
+    matches = [
+        ('Псков', street, house, lat, lon, building)
+        for _, street, house, lat, lon, building in candidates if in_pskov(lat, lon)
+    ]
+    if not matches and len(parts) > 1:
+        locality = re.sub(r'^(?:деревня|пос[её]лок|село|д\.|п\.)\s*', '', parts[0], flags=re.I).casefold().replace('ё', 'е')
+        candidates = osm_address_index().get(address_key(' '.join(parts[1:])), ())
+        matches = [
+            (city, street, house, lat, lon, building)
+            for city, street, house, lat, lon, building in candidates
+            if city.casefold().replace('ё', 'е') == locality and not in_pskov(lat, lon)
+        ]
+    if not matches:
+        return None
+    buildings = [match for match in matches if match[-1]]
+    matches = buildings or matches
+    city, street, house, lat, lon, _ = matches[0]
+    # A building and its address node may both be present. Reject distant duplicates.
+    if any((lat-y)**2 + ((lon-x)*0.53)**2 > 0.00055**2 for _, _, _, y, x, _ in matches[1:]):
+        return None
+    return dict(address=f'{city}, {street}, {house}', lat=lat, lon=lon)
+
+
 def delivery(obj):
     lat,lon = float(obj.get('lat','nan')),float(obj.get('lon','nan'))
     if not (56.5 <= lat <= 58.8 and 26.4 <= lon <= 30.0):
         raise ValueError('Поставьте точку на карте Пскова или окрестностей.')
-    if any(ring_contains(lon,lat,rings[0]) and not any(ring_contains(lon,lat,r) for r in rings[1:]) for rings in zone()):
+    if in_pskov(lat, lon):
         return dict(delivery=300, kilometers=0, inCity=True)
     scale = 111.195 * math.cos(math.radians(lat))
     distance = math.inf
@@ -218,6 +273,8 @@ def dispatch(handler,path,obj,db,cookies):
     if post and path=='/api/shop/quote':
         item = product(obj)
         return {**delivery(obj),'price':item['price_rub']}
+    if post and path=='/api/shop/address':
+        return {'match': find_delivery_address(field(obj, 'query', 260))}
     if post and path=='/api/shop/order':
         if not user or user['role']!='customer':
             raise PermissionError()
