@@ -100,10 +100,15 @@ def address_key(value):
 
 
 @functools.lru_cache(maxsize=1)
-def osm_address_index():
+def osm_address_rows():
     source = ROOT / 'data' / 'delivery-addresses-osm.json'
+    return json.loads(source.read_text(encoding='utf-8'))['records']
+
+
+@functools.lru_cache(maxsize=1)
+def osm_address_index():
     index = {}
-    for row in json.loads(source.read_text(encoding='utf-8'))['records']:
+    for row in osm_address_rows():
         _, street, house, _, _, _ = row
         index.setdefault(address_key(f'{street} {house}'), []).append(row)
     return index
@@ -141,10 +146,39 @@ def find_delivery_address(query):
     return dict(address=f'{city}, {street}, {house}', lat=lat, lon=lon)
 
 
-def delivery(obj):
+def delivery_coords(obj):
     lat,lon = float(obj.get('lat','nan')),float(obj.get('lon','nan'))
     if not (56.5 <= lat <= 58.8 and 26.4 <= lon <= 30.0):
         raise ValueError('Поставьте точку на карте Пскова или окрестностей.')
+    return lat,lon
+
+
+def address_for_point(obj):
+    lat, lon = delivery_coords(obj)
+    north = 111195
+    east = north * math.cos(math.radians(lat))
+    nearby = {}
+    for city, street, house, y, x, _ in osm_address_rows():
+        if abs(y-lat) > 35 / north or abs(x-lon) > 35 / east:
+            continue
+        distance = math.hypot((y-lat)*north, (x-lon)*east)
+        if distance > 35:
+            continue
+        locality = 'Псков' if in_pskov(y, x) else city
+        if not locality:
+            continue
+        key = (locality.casefold(), address_key(f'{street} {house}'))
+        previous = nearby.get(key)
+        if previous is None or distance < previous[0]:
+            nearby[key] = (distance, f'{locality}, {street}, {house}')
+    matches = sorted(nearby.values())
+    if not matches or (len(matches) > 1 and matches[1][0] - matches[0][0] < 5):
+        return None
+    return matches[0][1]
+
+
+def delivery(obj):
+    lat,lon = delivery_coords(obj)
     if in_pskov(lat, lon):
         return dict(delivery=300, kilometers=0, inCity=True)
     scale = 111.195 * math.cos(math.radians(lat))
@@ -275,6 +309,8 @@ def dispatch(handler,path,obj,db,cookies):
         return {**delivery(obj),'price':item['price_rub']}
     if post and path=='/api/shop/address':
         return {'match': find_delivery_address(field(obj, 'query', 260))}
+    if post and path=='/api/shop/address-at-point':
+        return {'address': address_for_point(obj)}
     if post and path=='/api/shop/order':
         if not user or user['role']!='customer':
             raise PermissionError()

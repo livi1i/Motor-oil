@@ -1,4 +1,4 @@
-import { updateDirectionPhone } from './shop.js?v=delivery-map-6';
+import { updateDirectionPhone } from './shop.js?v=delivery-map-7';
 import { mountWashCatalogue } from './wash-catalogue.js';
 import { mountCategoryMenu } from './category-menu.js';
 import { bindVkInquiry } from './vk-inquiry.js';
@@ -411,7 +411,7 @@ let catalogueObserver;
 let catalogueReady;
 function loadOilCatalogue(){
   catalogueObserver?.disconnect();
-  catalogueReady??=import('./catalogue.js?v=delivery-map-6')
+  catalogueReady??=import('./catalogue.js?v=delivery-map-7')
     .then(({mountOilCatalogue})=>mountOilCatalogue({openShops:()=>setFilter('oils')}))
     .catch(()=>{document.querySelector('#oil-results').textContent='Каталог временно недоступен.';});
 }

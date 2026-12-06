@@ -509,6 +509,8 @@ function openCheckout(item, title) {
   const requestId = crypto.randomUUID();
   let point;
   let quoteId = 0;
+  let addressRevision = 0;
+  let autofilledAddress = '';
   let saving = false;
 
   async function place(latitude, longitude) {
@@ -526,6 +528,24 @@ function openCheckout(item, title) {
     } catch (error) { if (id === quoteId) message.textContent = error.message; }
   }
 
+  async function selectMapPoint(lat, lon) {
+    const revision = ++addressRevision;
+    resetDeliveryPoint();
+    if (isAddingAddressDetails()) address.value = '';
+    autofilledAddress = '';
+    mapInfo.textContent = 'Точка выбрана. Ищем адрес…';
+    const result = await api('address-at-point', {lat,lon}).catch(() => null);
+    if (revision !== addressRevision || !map.isConnected || !checkout.box.open) return;
+    if (result?.address) {
+      autofilledAddress = result.address;
+      address.value = autofilledAddress;
+      mapInfo.textContent = 'Адрес заполнен по точке. При необходимости уточните его в поле.';
+    } else {
+      mapInfo.textContent = 'Точка отмечена. Точный адрес рядом не определён — укажите его вручную.';
+    }
+    place(lat,lon);
+  }
+
   function manualMap() {
     map.replaceChildren();
     mapInfo.textContent = 'Отметьте точку вручную для расчёта доставки.';
@@ -539,7 +559,7 @@ function openCheckout(item, title) {
     const circle = L.circleMarker([57.815,28.335], { color:'#ff525b',fillColor:'#f32f3a',fillOpacity:1,radius:8 });
     const setPoint = latLng => {
       circle.setLatLng(latLng).addTo(instance);
-      place(latLng.lat,latLng.lng);
+      selectMapPoint(latLng.lat,latLng.lng);
     };
     instance.on('click', event => setPoint(event.latlng));
     mapWrap.append(button('Поставить точку в центре карты', () => setPoint(instance.getCenter())));
@@ -579,7 +599,6 @@ function openCheckout(item, title) {
     preview();
   }
 
-  let addressRevision = 0;
   function resetDeliveryPoint() {
     quoteId++;
     point = null;
@@ -587,7 +606,12 @@ function openCheckout(item, title) {
     totalAmount.textContent = 'Выберите адрес доставки';
     totalDetails.textContent = 'Товар: '+money.format(item.price_rub)+' · доставка по Пскову 300 ₽';
   }
+  function isAddingAddressDetails() {
+    return autofilledAddress && address.value.startsWith(autofilledAddress)
+      && /^(?:$|[,\s])/.test(address.value.slice(autofilledAddress.length));
+  }
   address.addEventListener('input', () => {
+    if (isAddingAddressDetails()) return;
     addressRevision++;
     resetDeliveryPoint();
   });
@@ -613,6 +637,7 @@ function openCheckout(item, title) {
       if (!instance.geoObjects.getLength()) instance.geoObjects.add(pin);
     }
     address.addEventListener('input', () => {
+      if (isAddingAddressDetails()) return;
       instance.geoObjects.remove(pin);
       mapInfo.textContent = 'Нажмите Enter для поиска адреса или отметьте точку на карте.';
     });
@@ -648,11 +673,9 @@ function openCheckout(item, title) {
       searchAddress();
     });
     instance.events.add('click', event => {
-      addressRevision++;
       const coords = event.get('coords');
       showPin(coords,'islands#redDotIcon');
-      place(...coords);
-      mapInfo.textContent = 'Точка доставки отмечена на карте.';
+      selectMapPoint(...coords);
     });
     if (config.suggest) {
       suggest = new ymaps.SuggestView(address,{boundedBy:[[57.68,27.98],[58.05,28.65]]});
