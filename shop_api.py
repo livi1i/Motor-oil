@@ -115,6 +115,17 @@ def osm_address_index():
     return index
 
 
+@functools.lru_cache(maxsize=1)
+def pskov_corner_address_index():
+    index = {}
+    for row in osm_address_rows():
+        _, street, house, lat, lon, _ = row
+        if re.fullmatch(r'\d+/\d+[а-яa-z]?', house, re.I) and in_pskov(lat, lon):
+            number = house.split('/', 1)[0]
+            index.setdefault(address_key(f'{street} {number}'), []).append(row)
+    return index
+
+
 def find_delivery_address(query):
     parts = [part.strip() for part in query.split(',') if part.strip()]
     parts = [part for part in parts if not re.match(r'^(?:кв(?:артира)?|офис|подъезд|этаж)\b', part, re.I)]
@@ -123,11 +134,19 @@ def find_delivery_address(query):
     parts[0] = re.sub(r'^\s*(?:г(?:ород)?\.?\s+)?псков\b\s*', '', parts[0], flags=re.I)
     parts = [part for part in parts if part]
     key = address_key(' '.join(parts))
+    # Colloquial street names are accepted only in the Pskov search.
+    key = re.sub(r'^кузбасская(?=\d)', 'кузбасскойдивизии', key)
     candidates = osm_address_index().get(key, ())
     matches = [
         ('Псков', street, house, lat, lon, building)
         for _, street, house, lat, lon, building in candidates if in_pskov(lat, lon)
     ]
+    if not matches:
+        corners = pskov_corner_address_index().get(key, ())
+        # A short house number can resolve to a corner address only if unique.
+        if len({address_key(row[2]) for row in corners}) == 1:
+            matches = [('Псков', street, house, lat, lon, building)
+                       for _, street, house, lat, lon, building in corners]
     if not matches and len(parts) > 1:
         locality = re.sub(r'^(?:деревня|пос[её]лок|село|д\.|п\.)\s*', '', parts[0], flags=re.I).casefold().replace('ё', 'е')
         candidates = osm_address_index().get(address_key(' '.join(parts[1:])), ())
