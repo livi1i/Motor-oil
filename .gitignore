@@ -5,3 +5,9 @@ reports/
 assets/videos/originals/
 assets/images/**/originals/
 *.log
+__pycache__/
+*.sqlite3
+*.sqlite3-*
+.env
+.env.*
+!.env.example

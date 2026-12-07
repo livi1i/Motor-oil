@@ -3,6 +3,7 @@ import functools
 import hashlib
 import hmac
 import json
+import logging
 import math
 import os
 import pathlib
@@ -10,6 +11,7 @@ import re
 import secrets
 import sqlite3
 import time
+from contextlib import closing, contextmanager
 from http.cookies import SimpleCookie
 from urllib.parse import urlsplit
 
@@ -22,11 +24,12 @@ ORDER_OUTCOMES = {'confirm': CONFIRMED, 'declined': 'Отклонён', 'deliver
 CONSENT_VERSION = '2026-12-01'
 DB = pathlib.Path(os.environ.get('MOTOR_SHOP_DB', str(pathlib.Path(os.environ.get('LOCALAPPDATA', pathlib.Path.home())) / 'MotorPskov' / 'shop.sqlite3')))
 
+@contextmanager
 def connect():
     DB.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB, timeout=10)
-    conn.row_factory = sqlite3.Row
-    return conn
+    with closing(sqlite3.connect(DB, timeout=10)) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        yield conn
 
 def setup():
     with connect() as db:
@@ -216,19 +219,48 @@ def delivery(obj):
 
 def product(obj):
     sku = field(obj,'product',80)
-    available = json.loads((DATA/'delivery-stock.json').read_text(encoding='utf8'))
+    available = delivery_stock()
     item = catalogue().get(sku)
     if not available.get(sku) or not item or (item.get('price_rub') or 0) <= 0:
         raise ValueError('Доставка для этого товара пока недоступна.')
     return item
+
+
+@functools.lru_cache(maxsize=1)
+def delivery_stock():
+    return json.loads((DATA/'delivery-stock.json').read_text(encoding='utf8'))
 
 def cookie_value(handler, name):
     cookie = SimpleCookie(handler.headers.get('Cookie',''))
     return cookie[name].value if name in cookie else ''
 
 def set_cookie(handler, name, value, age):
-    secure = '; Secure' if os.environ.get('MOTOR_SECURE_COOKIE')=='1' else ''
+    secure = '; Secure' if os.environ.get('MOTOR_SECURE_COOKIE')=='1' or handler.headers.get('Host') in ('motor-pskov.ru', 'www.motor-pskov.ru') else ''
     return f'{name}={value}; Path=/; Max-Age={age}; HttpOnly; SameSite=Lax{secure}'
+
+
+def allow_post(handler):
+    host = handler.headers.get('Host', '')
+    scheme = 'http' if re.fullmatch(r'(?:localhost|127\.0\.0\.1)(?::\d+)?', host) else 'https'
+    if not host or handler.headers.get('Sec-Fetch-Site') in ('cross-site', 'same-site'):
+        raise PermissionError()
+    if handler.headers.get('Origin') != f'{scheme}://{host}':
+        raise PermissionError()
+
+
+class RateLimited(Exception):
+    pass
+
+
+def limit_attempts(db, actor, window, limit):
+    db.execute('''INSERT INTO attempts VALUES(?,?,1)
+        ON CONFLICT(actor) DO UPDATE SET count=CASE WHEN window=excluded.window THEN min(count+1, ?) ELSE 1 END,
+        window=excluded.window''', (actor, window, limit+1))
+    count = db.execute('SELECT count FROM attempts WHERE actor=?', (actor,)).fetchone()[0]
+    db.commit()
+    if count > limit:
+        raise RateLimited()
+
 
 def api(handler):
     cookies = []
@@ -236,9 +268,7 @@ def api(handler):
     try:
         path = urlsplit(handler.path).path
         if handler.command == 'POST':
-            origin = handler.headers.get('Origin')
-            if origin and urlsplit(origin).netloc != handler.headers.get('Host'):
-                raise PermissionError()
+            allow_post(handler)
             size = int(handler.headers.get('Content-Length',0))
             if handler.headers.get_content_type() != 'application/json' or not 1<=size<=8192:
                 raise ValueError('Некорректный запрос.')
@@ -251,16 +281,25 @@ def api(handler):
             payload = dispatch(handler,path,obj,db,cookies)
     except PermissionError:
         code,payload = 403,{'error':'Войдите в аккаунт, чтобы продолжить.'}
+    except RateLimited:
+        code,payload = 429,{'error':'Слишком много попыток. Попробуйте через несколько минут.'}
     except (ValueError,TypeError) as error:
         code,payload = 400,{'error':str(error) if isinstance(error,ValueError) and type(error) != json.JSONDecodeError else 'Проверьте данные.'}
     except sqlite3.IntegrityError:
         code,payload = 409,{'error':'Логин, почта или телефон уже используются.'}
     except LookupError:
         code,payload = 404,{'error':'Раздел недоступен.'}
+    except Exception:
+        logging.exception('Shop API request failed')
+        code,payload = 500,{'error':'Сервис временно недоступен. Попробуйте позже.'}
     raw = json.dumps(payload,ensure_ascii=False).encode()
     handler.send_response(code)
     handler.send_header('Content-Type','application/json; charset=utf-8')
     handler.send_header('Cache-Control','no-store')
+    handler.send_header('X-Content-Type-Options','nosniff')
+    handler.send_header('X-Frame-Options','DENY')
+    if code == 429:
+        handler.send_header('Retry-After', '900')
     handler.send_header('Content-Length',str(len(raw)))
     for cookie in cookies:
         handler.send_header('Set-Cookie',cookie)
@@ -280,15 +319,12 @@ def dispatch(handler,path,obj,db,cookies):
     if post and path in ('/api/shop/register','/api/shop/login'):
         window = int(time.time())//900
         actor = handler.client_address[0]
-        db.execute('INSERT INTO attempts VALUES(?,?,1) ON CONFLICT(actor) DO UPDATE SET count=CASE WHEN window=excluded.window THEN count+1 ELSE 1 END, window=excluded.window',(actor,window))
-        count = db.execute('SELECT count FROM attempts WHERE actor=?',(actor,)).fetchone()[0]
-        db.commit()
-        if count>25:
-            raise ValueError('Слишком много попыток. Попробуйте через несколько минут.')
+        db.execute('DELETE FROM attempts WHERE window < ?', (window-1,))
+        limit_attempts(db, actor, window, 25)
         if path.endswith('/register'):
             if obj.get('consent') != CONSENT_VERSION:
                 raise ValueError('Подтвердите согласие на обработку персональных данных.')
-            uid = db.execute('INSERT INTO accounts(login,email,phone,password) VALUES(?,?,?,?)',credentials(obj)).lastrowid
+            uid = db.execute("INSERT INTO accounts(login,email,phone,password,role) VALUES(?,?,?,?,'customer')",credentials(obj)).lastrowid
             db.execute('INSERT INTO registration_consents VALUES(?,?,?)', (uid, CONSENT_VERSION, now.isoformat()))
         else:
             login = field(obj,'login',200).lower()
@@ -298,10 +334,14 @@ def dispatch(handler,path,obj,db,cookies):
             except ValueError:
                 phone = ''
             record = db.execute('SELECT id,password FROM accounts WHERE login=? OR email=? OR phone=?',(login,login,phone)).fetchone()
+            if record:
+                account_actor = f"account:{record['id']}"
+                limit_attempts(db, account_actor, window, 12)
             expected = record['password'] if record else '00'*16+':'+'0'*128
             if not hmac.compare_digest(expected,password_hash(password,expected.split(':')[0])):
                 raise ValueError('Проверьте логин и пароль.')
             uid = record['id']
+            db.execute('DELETE FROM attempts WHERE actor=?', (account_actor,))
         new = secrets.token_urlsafe(32)
         db.execute('DELETE FROM sessions WHERE token=? OR expires<=?',(token,int(time.time())))
         db.execute('INSERT INTO sessions VALUES(?,?,?)',(hashlib.sha256(new.encode()).hexdigest(),uid,int(time.time())+604800))
@@ -396,7 +436,7 @@ def dispatch(handler,path,obj,db,cookies):
         db.execute('UPDATE orders SET details=? WHERE id=?',(json.dumps(details,ensure_ascii=False),oid))
         return {'id':oid,'status':outcome}
     if not post and path=='/api/shop/orders':
-        if not user:
+        if not user or user['role'] not in ('customer', 'owner'):
             raise PermissionError()
         rows = db.execute('SELECT id,created,details FROM orders ORDER BY created DESC') if user['role']=='owner' else db.execute('SELECT id,created,details FROM orders WHERE customer=? ORDER BY created DESC',(user['id'],))
         return {'orders':[dict(id=r['id'],created=r['created'],**json.loads(r['details'])) for r in rows]}
