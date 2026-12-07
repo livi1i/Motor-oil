@@ -1918,3 +1918,28 @@ footer .legal span { margin-top: 0; }
   .page-skeleton-content > .skeleton-media { max-height: 36vh; }
   .oil-skeleton-card:nth-child(n+3) { display: none; }
 }
+
+.company-legal { flex-wrap: wrap; }
+.company-legal .company-legal-name { color: var(--muted); }
+.company-details {
+  margin-block-start: clamp(32px, 6vw, 72px);
+  padding: clamp(18px, 4vw, 36px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.company-details h2 { margin: 0 0 18px; font-size: clamp(24px, 4vw, 32px); }
+.company-details dl {
+  display: grid;
+  grid-template-columns: minmax(0, 170px) minmax(0, 1fr);
+  gap: 8px 18px;
+  margin: 0;
+  line-height: 1.5;
+}
+.company-details dt { color: var(--muted); }
+.company-details dd { margin: 0; }
+.company-details a { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 560px) {
+  .company-details dl { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .company-details dt:not(:first-child) { margin-top: 8px; }
+}
