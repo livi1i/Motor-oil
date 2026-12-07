@@ -1861,3 +1861,60 @@ footer .legal span { margin-top: 0; }
 @media (max-height: 440px) {
   .cookie-notice { bottom: max(8px, env(safe-area-inset-bottom, 0px)); max-height: 70dvh; overflow: auto; }
 }
+
+/* Loading placeholders use the same grid and spacing as the content. */
+.page-skeleton {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: var(--bg);
+  opacity: 1;
+  transition: opacity 180ms ease;
+  pointer-events: none;
+}
+.page-skeleton[hidden] { display: none; }
+.page-skeleton.is-leaving { opacity: 0; }
+.page-skeleton-nav {
+  height: clamp(60px, 9vw, 90px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.page-skeleton-content {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1fr);
+  gap: clamp(20px, 6vw, 80px);
+  align-items: center;
+  padding-block: clamp(28px, 8vh, 85px);
+}
+.page-skeleton-status { margin: 0 0 18px; color: var(--muted); font-size: 15px; }
+.skeleton-line, .skeleton-media, .page-skeleton-nav > span {
+  display: block;
+  border-radius: 10px;
+  background: #292727;
+  animation: skeleton-breathe 1.5s ease-in-out infinite alternate;
+}
+@keyframes skeleton-breathe {
+  to { background-color: #382a2b; }
+}
+.page-skeleton-nav > span { width: min(28%, 180px); height: 23px; }
+.page-skeleton-content > .skeleton-media { aspect-ratio: 16 / 10; border-radius: 18px; }
+.page-skeleton .skeleton-line { width: 90%; height: clamp(20px, 4vw, 38px); margin-bottom: 10px; }
+.page-skeleton .skeleton-line:nth-of-type(2) { width: 62%; }
+.page-skeleton .skeleton-line:nth-of-type(3) { width: 37%; height: 36px; margin-block: 22px 0; }
+.oil-card.oil-skeleton-card {
+  padding: 22px;
+  gap: 14px;
+  height: 100%;
+  pointer-events: none;
+}
+.oil-skeleton-card .skeleton-media { height: 160px; }
+.oil-skeleton-card .skeleton-line { height: 16px; }
+.oil-skeleton-card .skeleton-line:nth-child(3) { width: 65%; }
+.oil-skeleton-card .skeleton-line:last-child { height: 44px; margin-top: auto; }
+@media (max-width: 700px) {
+  .page-skeleton-content { grid-template-columns: minmax(0, 1fr); }
+  .page-skeleton-content > .skeleton-media { max-height: 36vh; }
+  .oil-skeleton-card:nth-child(n+3) { display: none; }
+}

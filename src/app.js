@@ -411,9 +411,13 @@ let catalogueObserver;
 let catalogueReady;
 function loadOilCatalogue(){
   catalogueObserver?.disconnect();
-  catalogueReady??=import('./catalogue.js?v=delivery-map-8')
+  catalogueReady??=import('./catalogue.js?v=skeleton-1')
     .then(({mountOilCatalogue})=>mountOilCatalogue({openShops:()=>setFilter('oils')}))
-    .catch(()=>{document.querySelector('#oil-results').textContent='Каталог временно недоступен.';});
+    .catch(()=>{
+      document.querySelector('#oil-grid').replaceChildren();
+      document.querySelector('#oil-results').textContent='Каталог временно недоступен. Обновите страницу, чтобы повторить загрузку.';
+    })
+    .finally(()=>document.querySelector('#oil-grid').setAttribute('aria-busy','false'));
 }
 directionNavLink.addEventListener('click',()=>{
   if(active==='oils')loadOilCatalogue();

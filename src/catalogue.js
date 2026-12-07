@@ -156,7 +156,7 @@ export async function mountOilCatalogue({openShops=()=>{}}={}){
    entranceObserver?.observe(grid);
   }
   const active=Object.values(filters()).some(Boolean);result.textContent='Найдено: '+found.length;reset.hidden=!active;empty.hidden=items.length>0;noResults.hidden=!items.length||found.length>0;more.hidden=shown>=found.length;more.textContent='Показать ещё ('+Math.min(12,Math.max(0,found.length-shown))+')';}
- function changed(){shown=12;render();}
+ function changed(){if(!items.length)return;shown=12;render();}
  query.addEventListener('input',changed);for(const control of [brand,volume,sae])control.addEventListener('change',changed);
  category.addEventListener('change',()=>{syncCategoryFilters();changed();});
  reset.addEventListener('click',()=>{query.value=category.value='';syncCategoryMenu?.();syncCategoryFilters();changed();});more.addEventListener('click',()=>{shown+=12;render();});dialog.addEventListener('click',event=>{if(event.target===dialog){const box=dialog.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)dialog.close();}});dialog.addEventListener('close',()=>opener?.focus({preventScroll:true}));
@@ -169,7 +169,7 @@ export async function mountOilCatalogue({openShops=()=>{}}={}){
  });
  document.querySelector('#oil-request').addEventListener('submit',event=>{event.preventDefault();requestText.value=oilRequest(selected,{car:document.querySelector('#oil-car').value,year:document.querySelector('#oil-year').value,engine:document.querySelector('#oil-engine').value,question:document.querySelector('#oil-question').value});document.querySelector('#oil-request-result').hidden=false;resetVkInquiry();});
  for(const id of ['#oil-shop-link','#oil-request-shop'])document.querySelector(id).addEventListener('click',()=>{openShops();if(dialog.open)dialog.close();});
- try{const feeds=await Promise.all(['oils-catalogue','inventory-catalogue'].map(async name=>{
+ const feeds=await Promise.all(['oils-catalogue','inventory-catalogue'].map(async name=>{
    const response=await fetch('./public/data/'+name+'.json');
    if(!response.ok)throw Error('catalogue');
    return response.json();
@@ -191,5 +191,5 @@ export async function mountOilCatalogue({openShops=()=>{}}={}){
    || Number(Boolean(b.image?.path))-Number(Boolean(a.image?.path)));
  for(const name of [...new Set(items.map(catalogGroup))].sort((a,b)=>a.localeCompare(b,'ru'))){
    const option=el('option','',name);option.value=name;category.append(option);
- }if(items.length){syncCategoryMenu=mountCategoryMenu(category,'product-category-label');syncCategoryFilters();render(true);}else{result.textContent='Каталог подготавливается.';}}catch{result.textContent='Каталог временно недоступен.';empty.textContent='Попробуйте открыть его позже.';}
+ }if(items.length){syncCategoryMenu=mountCategoryMenu(category,'product-category-label');syncCategoryFilters();render(true);}else{grid.replaceChildren();result.textContent='В каталоге пока нет товаров.';}
 }
