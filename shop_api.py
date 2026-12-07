@@ -16,8 +16,9 @@ from urllib.parse import urlsplit
 ROOT = pathlib.Path(__file__).resolve().parent
 DATA = ROOT / 'public' / 'data'
 MSK = dt.timezone(dt.timedelta(hours=3))
-PENDING = 'Ожидает оплаты'
-ORDER_OUTCOMES = {'declined': 'Отклонён', 'delivered': 'Доставлен'}
+PENDING = 'Заказ получен'
+CONFIRMED = 'Подтверждён'
+ORDER_OUTCOMES = {'confirm': CONFIRMED, 'declined': 'Отклонён', 'delivered': 'Доставлен'}
 CONSENT_VERSION = '2026-12-01'
 DB = pathlib.Path(os.environ.get('MOTOR_SHOP_DB', str(pathlib.Path(os.environ.get('LOCALAPPDATA', pathlib.Path.home())) / 'MotorPskov' / 'shop.sqlite3')))
 
@@ -325,18 +326,35 @@ def dispatch(handler,path,obj,db,cookies):
             raise ValueError('Выберите доставку на ближайшие 7 дней, не раньше чем через час по времени Пскова.')
         quote = delivery(obj)
         price = item['price_rub']
-        order = dict(product=item['name'],price=price,**quote,total=round(price+quote['delivery'],2), status=PENDING,
+        order = dict(product=item['name'],productId=item['id'],price=price,**quote,total=round(price+quote['delivery'],2), status=PENDING,
                      name=field(obj,'name',150), phone=normalize_phone(field(obj,'phone',24)), address=field(obj,'address',260),
                      lat=float(obj['lat']),lon=float(obj['lon']),when=when.isoformat())
         oid = secrets.token_hex(6).upper()
         created = now.isoformat()
         db.execute('INSERT INTO orders VALUES(?,?,?,?,?)',(oid,user['id'],request_id,created,json.dumps(order,ensure_ascii=False)))
         return dict(id=oid,created=created,**order)
+    if post and path=='/api/shop/repeat-order':
+        if not user or user['role'] != 'customer':
+            raise PermissionError()
+        row = db.execute('SELECT details FROM orders WHERE id=? AND customer=?',
+                         (field(obj, 'id', 80), user['id'])).fetchone()
+        if row is None:
+            raise LookupError()
+        order = json.loads(row['details'])
+        sku = order.get('productId')
+        if not sku:
+            matches = [item['id'] for item in catalogue().values() if item['name'] == order['product']]
+            if len(matches) != 1:
+                raise ValueError('Откройте каталог, чтобы выбрать этот товар заново.')
+            sku = matches[0]
+        item = product({'product': sku})
+        return {'id': item['id'], 'name': item['name'], 'price_rub': item['price_rub']}
     if post and path=='/api/shop/order-status':
         if not user or user['role']!='owner':
             raise PermissionError()
         oid = field(obj,'id',80)
-        outcome = ORDER_OUTCOMES.get(field(obj,'action',16))
+        action = field(obj,'action',16)
+        outcome = ORDER_OUTCOMES.get(action)
         if outcome is None:
             raise ValueError('Выберите действие с заказом.')
         db.execute('BEGIN IMMEDIATE')
@@ -346,8 +364,14 @@ def dispatch(handler,path,obj,db,cookies):
         details = json.loads(row['details'])
         if details['status'] == outcome:
             return {'id':oid,'status':outcome}
-        if details['status'] in ORDER_OUTCOMES.values():
-            raise ValueError('Этот заказ уже закрыт. Обновите список.')
+        status = details['status']
+        allowed = {
+            PENDING: {'confirm', 'declined'},
+            'Ожидает оплаты': {'confirm', 'declined'},
+            CONFIRMED: {'delivered', 'declined'},
+        }
+        if action not in allowed.get(status, ()):
+            raise ValueError('Статус заказа изменился. Обновите список.')
         details['status'] = outcome
         details['statusUpdatedAt'] = now.isoformat()
         db.execute('UPDATE orders SET details=? WHERE id=?',(json.dumps(details,ensure_ascii=False),oid))

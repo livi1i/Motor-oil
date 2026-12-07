@@ -288,7 +288,12 @@ function auth(mode, done) {
     message.textContent = 'Предпросмотр. Вход и регистрация доступны в версии сайта с сервером.';
   }
   form.append(submit, message);
-  column.append(form, button(register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт', () => auth(register ? 'login' : 'register', done)));
+  const guidance = register
+    ? 'Создайте аккаунт, чтобы оформить доставку, отслеживать статус заказа и видеть историю покупок.'
+    : 'Войдите, чтобы отслеживать заказы и просматривать историю покупок.';
+  if (done) column.append(el('p','Для заказа доставки создайте аккаунт или войдите в существующий.','shop-auth-notice'));
+  column.append(el('p',guidance,'shop-auth-guide'), form,
+    button(register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт', () => auth(register ? 'login' : 'register', done)));
   portrait.append(mascot);
   layout.append(portrait, column);
   account.content.append(layout);
@@ -315,30 +320,71 @@ async function openAccount(done) {
   try {
     ({ user } = await api('me'));
     if (!account.box.open) return;
-    if (!user) auth('login', done);
+    if (!user) auth(done ? 'register' : 'login', done);
     else if (done) { account.box.close(); done(); }
     else dashboard();
   } catch (error) { message.textContent = error.message; }
 }
 
-const orderOutcome = { 'Доставлен': 'delivered', 'Отклонён': 'declined' };
+const orderOutcome = { 'Доставлен': 'delivered', 'Отклонён': 'declined', 'Подтверждён': 'confirmed' };
 const orderGroup = order => orderOutcome[order.status] || 'pending';
+const orderLabel = order => orderGroup(order) === 'pending' ? 'Заказ получен' : order.status;
 
-function orderCard(order, owner, onUpdate) {
+let orderCatalogue;
+function orderCatalogueItems() {
+  orderCatalogue ??= fetch('./public/data/inventory-catalogue.json')
+    .then(response => {
+      if (!response.ok) throw new Error('Catalogue unavailable');
+      return response.json();
+    })
+    .then(data => data.items || [])
+    .catch(() => { orderCatalogue = null; return []; });
+  return orderCatalogue;
+}
+
+function orderProductPhoto(order, items) {
+  if (order.productId) return items.find(item => item.id === order.productId)?.image;
+  const matches = items.filter(item => item.name === order.product);
+  if (matches.length === 1) return matches[0].image;
+}
+
+function orderThumbnail(photo, className) {
+  if (!photo?.path) return null;
+  const image = el('img', '', className);
+  image.alt = '';
+  image.loading = 'lazy';
+  image.decoding = 'async';
+  image.addEventListener('error', () => image.remove(), {once:true});
+  if (photo.mask_path) image.style.maskImage = 'url("' + new URL(photo.mask_path,document.baseURI).href + '")';
+  if (photo.clip_polygon) image.style.clipPath = 'polygon(' + photo.clip_polygon.map(([x,y]) => x+'% '+y+'%').join(',') + ')';
+  image.src = photo.path;
+  return image;
+}
+
+function orderCard(order, owner, onUpdate, canRepeat = false, photo) {
   const card = el('article', '', 'shop-order');
-  card.dataset.status = orderGroup(order);
-  card.append(el('span', 'Заказ № ' + order.id + ' · ' + order.status, 'shop-order-status'),
-    el('h3', order.product), el('p', 'Желаемое время: ' + dates.format(new Date(order.when))),
-    el('p', 'Адрес: ' + order.address),
-    el('p', (order.total == null ? 'Цена товара уточняется' : money.format(order.total)) + ' · доставка ' + money.format(order.delivery)),
+  const group = orderGroup(order);
+  card.dataset.status = group;
+  const meta = el('div', '', 'shop-order-meta');
+  meta.append(el('span', 'Заказ № ' + order.id, 'shop-muted'), el('span', orderLabel(order), 'shop-order-status'));
+  card.append(meta, el('h3', order.product),
+    el('p', dates.format(new Date(order.when)), 'shop-order-time'),
+    el('p', order.address),
+    el('strong', order.total == null ? 'Цена товара уточняется' : money.format(order.total), 'shop-order-total'),
+    el('p', 'В том числе доставка ' + money.format(order.delivery), 'shop-muted'),
     el('p', 'Оформлен ' + dates.format(new Date(order.created)), 'shop-muted'));
   if (owner) {
-    const pin = el('a', 'Точка доставки на карте', 'shop-button');
-    pin.href = 'https://www.openstreetmap.org/?mlat=' + order.lat + '&mlon=' + order.lon + '#map=17/' + order.lat + '/' + order.lon;
+    const contact = el('div', '', 'shop-order-actions');
+    const call = el('a', 'Позвонить', 'shop-button');
+    call.href = 'tel:' + order.phone;
+    const pin = el('a', 'Открыть маршрут', 'shop-button');
+    const destination = Number.isFinite(order.lat) && Number.isFinite(order.lon) ? order.lat + ',' + order.lon : order.address;
+    pin.href = 'https://yandex.ru/maps/?mode=routes&rtext=~' + encodeURIComponent(destination);
     pin.target = '_blank';
     pin.rel = 'noopener noreferrer';
-    card.append(el('p', order.name + ' · ' + order.phone), pin);
-    if (orderGroup(order) === 'pending') {
+    contact.append(call,pin);
+    card.append(el('p', order.name + ' · ' + order.phone), contact);
+    if (group === 'pending' || group === 'confirmed') {
       const actions = el('div', '', 'shop-order-actions');
       const message = status();
       async function change(action) {
@@ -353,10 +399,32 @@ function orderCard(order, owner, onUpdate) {
           for (const control of actions.querySelectorAll('button')) control.disabled = false;
         }
       }
-      actions.append(button('Подтвердить доставку', () => change('delivered'), true),
+      actions.append(group === 'pending'
+        ? button('Подтвердить заказ', () => change('confirm'), true)
+        : button('Отметить доставленным', () => change('delivered'), true),
         button('Отклонить заказ', () => change('declined')));
       card.append(actions,message);
     }
+  } else if (canRepeat) {
+    const message = status();
+    const repeat = button('Повторить заказ', async () => {
+      repeat.disabled = true;
+      message.textContent = '';
+      try {
+        const item = await api('repeat-order', {id:order.id});
+        if (!account.box.open) return;
+        account.box.close();
+        openCheckout(item,item.name);
+      } catch (error) { message.textContent = error.message; }
+      finally { repeat.disabled = false; }
+    });
+    card.append(repeat,message);
+  }
+  const image = orderThumbnail(photo,'shop-order-photo');
+  if (image) {
+    const body = el('div', '', 'shop-order-copy');
+    body.append(...card.childNodes);
+    card.append(image,body);
   }
   return card;
 }
@@ -388,34 +456,97 @@ function dashboard() {
   const panel = el('div', '', 'shop-panel');
   const controls = el('div', '', 'shop-tabs');
   let loadId = 0;
-  let filter = 'all';
+  let filter = 'attention';
+  let selectedId;
+  let detailOpen = false;
+  let catalogueItems = [];
+  let customerOrderState;
+  const orderState = orders => JSON.stringify(orders.map(order => [order.id,order.status]));
+  function updateOrder(orders, order) {
+    return updated => {
+      Object.assign(order,updated);
+      if (controls.querySelector('[data-section="orders"]').getAttribute('aria-pressed') !== 'true') return;
+      if (filter === 'attention' && orderGroup(order) !== 'pending') filter = 'all';
+      renderOrders(orders);
+    };
+  }
   function renderOrders(orders) {
     panel.replaceChildren();
-    if (owner) {
-      const filters = el('div', '', 'shop-order-filters');
-      for (const [key,label] of [['all','Все'],['pending','Открытые'],['delivered','Доставленные'],['declined','Отклонённые']]) {
-        const node = button(label, () => { filter=key; renderOrders(orders); });
-        node.setAttribute('aria-pressed',String(filter===key));
-        filters.append(node);
+    if (!owner) {
+      const active = orders.filter(order => ['pending','confirmed'].includes(orderGroup(order)));
+      const history = orders.filter(order => !active.includes(order));
+      for (const [title, list] of [['Активные заказы',active],['История заказов',history]]) {
+        const section = el('section', '', 'shop-account-section');
+        section.append(el('h3',title));
+        if (list.length) {
+          const cards = el('div', '', 'shop-account-orders');
+          cards.append(...list.map(order => orderCard(order,false,null,true,orderProductPhoto(order,catalogueItems))));
+          section.append(cards);
+        } else {
+          section.append(el('p', 'Пока нет заказов в этом разделе.', 'shop-muted'));
+        }
+        panel.append(section);
       }
-      panel.append(filters);
+      return;
     }
-    const shown = orders.filter(order => filter==='all' || orderGroup(order)===filter);
-    if (!shown.length) panel.append(el('p','Заказов в этом списке пока нет.','shop-muted'));
-    panel.append(...shown.map(order => orderCard(order,owner,updated => {
-      Object.assign(order,updated);
-      if (controls.querySelector('[data-section="orders"]').getAttribute('aria-pressed')==='true') renderOrders(orders);
-    })));
+    const filters = el('div', '', 'shop-order-filters');
+    const newCount = orders.filter(order => orderGroup(order) === 'pending').length;
+    for (const [key,label] of [['attention','Требуют внимания ('+newCount+')'],['all','Все'],['confirmed','Подтверждённые'],['delivered','Доставленные'],['declined','Отклонённые']]) {
+      const node = button(label, () => { filter=key; detailOpen=false; renderOrders(orders); });
+      node.setAttribute('aria-pressed',String(filter===key));
+      filters.append(node);
+    }
+    panel.append(filters);
+    const shown = orders.filter(order => filter === 'all' || orderGroup(order) === (filter === 'attention' ? 'pending' : filter));
+    if (!shown.length) {
+      panel.append(el('p',filter === 'attention' ? 'Новых заказов пока нет.' : 'Заказов в этом списке пока нет.','shop-muted'));
+      return;
+    }
+    const selected = shown.find(order => order.id === selectedId) || shown[0];
+    const layout = el('div', '', 'shop-owner-layout');
+    layout.dataset.detailOpen = String(detailOpen);
+    const list = el('div', '', 'shop-owner-list');
+    for (const order of shown) {
+      const row = button('', () => {
+        selectedId = order.id;
+        detailOpen = true;
+        renderOrders(orders);
+        panel.querySelector('.shop-owner-detail h3').focus();
+      });
+      row.setAttribute('aria-pressed',String(order === selected));
+      const copy = el('span', '', 'shop-owner-row-copy');
+      copy.append(el('span',order.product),
+        el('small',orderLabel(order) + ' · ' + dates.format(new Date(order.when))),
+        el('small',order.address), el('small',order.phone));
+      const image = orderThumbnail(orderProductPhoto(order,catalogueItems),'shop-owner-row-photo');
+      if (image) row.append(image);
+      row.append(copy);
+      list.append(row);
+    }
+    const detail = el('div', '', 'shop-owner-detail');
+    const card = orderCard(selected,true,updateOrder(orders,selected),false,orderProductPhoto(selected,catalogueItems));
+    card.querySelector('h3').tabIndex = -1;
+    const back = button('К списку заказов', () => {
+      detailOpen = false;
+      renderOrders(orders);
+      panel.querySelector('.shop-owner-list [aria-pressed=true]').focus();
+    });
+    back.classList.add('shop-owner-back');
+    detail.append(back,card);
+    layout.append(list,detail);
+    panel.append(layout);
   }
   async function show(section) {
     const id = ++loadId;
     for (const tab of controls.querySelectorAll('[data-section]')) tab.setAttribute('aria-pressed', String(tab.dataset.section === section));
     panel.replaceChildren(el('p', 'Загрузка…', 'shop-muted'));
     try {
-      const result = await api(section);
+      const [result, items] = await Promise.all([api(section), section === 'orders' ? orderCatalogueItems() : []]);
       if (id !== loadId) return;
       panel.replaceChildren();
       if (section === 'orders') {
+        catalogueItems = items;
+        if (!owner) customerOrderState = orderState(result.orders);
         renderOrders(result.orders);
       } else {
         panel.append(el('p', 'За последние 7 дней', 'shop-muted'));
@@ -430,13 +561,42 @@ function dashboard() {
   }
   tab(owner ? 'Заказы' : 'Мои заказы', 'orders');
   if (owner) tab('Посещаемость', 'stats');
+  controls.append(button('Вернуться в каталог', () => {
+    account.box.close();
+    location.href = './#oil-catalogue';
+  }));
   controls.append(button('Выйти', async () => {
     try { await api('logout', {}); user = null; auth('login'); }
     catch (error) { panel.textContent = error.message; }
   }));
   if (owner) panel.classList.add('shop-owner-panel');
-  account.content.append(controls, panel);
+  const screen = el('div', '', 'shop-account-screen');
+  screen.append(controls,panel);
+  account.content.append(screen);
   show('orders');
+  if (!owner) {
+    let refreshing = false;
+    const timer = setInterval(async () => {
+      if (!screen.isConnected || !account.box.open) {
+        clearInterval(timer);
+        return;
+      }
+      if (refreshing || customerOrderState === undefined || document.hidden) return;
+      const currentLoad = loadId;
+      refreshing = true;
+      try {
+        const {orders} = await api('orders');
+        if (!screen.isConnected || !account.box.open || currentLoad !== loadId) return;
+        const state = orderState(orders);
+        if (state === customerOrderState) return;
+        customerOrderState = state;
+        renderOrders(orders);
+      } catch {
+        // Keep the last visible order status while the server is temporarily unreachable.
+      } finally { refreshing = false; }
+    }, 5000);
+    account.box.addEventListener('close', () => clearInterval(timer), {once:true});
+  }
 }
 
 async function loadMap() {
@@ -483,6 +643,11 @@ checkout.box.addEventListener('close', () => {
 function openCheckout(item, title) {
   heading(checkout, 'Доставка автотовара');
   checkout.content.append(el('p', title, 'shop-product-title'));
+  if (user?.role === 'owner') {
+    checkout.content.append(el('p','Оформление доставки доступно из аккаунта покупателя.','shop-muted'));
+    checkout.box.showModal();
+    return;
+  }
   const form = el('form', '', 'shop-form shop-checkout-form');
   input(form,'name','ФИО','text','name').maxLength = 150;
   russianPhone(form,'phone','Телефон получателя',user?.phone);
@@ -493,14 +658,15 @@ function openCheckout(item, title) {
   const map = el('div', '', 'shop-map');
   map.setAttribute('aria-label','Карта доставки');
   const mapInfo = el('p','Укажите адрес и отметьте точку доставки.','shop-muted');
-  mapWrap.append(mapInfo,map);
+  const mapActions = el('div', '', 'shop-map-actions');
+  mapWrap.append(mapInfo,map,mapActions);
   const totals = status();
   totals.classList.add('shop-totals');
   const totalDetails = el('span','Товар: '+money.format(item.price_rub)+' · доставка по Пскову 300 ₽');
   const totalAmount = el('strong','Выберите адрес доставки');
   totals.append(totalDetails,totalAmount);
   const message = status();
-  const submit = el('button','Перейти к оплате','shop-button shop-primary');
+  const submit = el('button','Оформить заказ','shop-button shop-primary');
   submit.disabled = true;
   form.append(mapWrap,totals,el('small',pagesPreview ? 'Предпросмотр. Для расчёта доставки и оформления заказа требуется серверная версия сайта.' : 'Заказ сохранится в личном кабинете. Онлайн-оплата пока недоступна.', 'shop-muted'),submit,message);
   checkout.content.append(form);
@@ -511,6 +677,8 @@ function openCheckout(item, title) {
   let quoteId = 0;
   let addressRevision = 0;
   let autofilledAddress = '';
+  let savedPointControl;
+  let showSavedPoint;
   let saving = false;
 
   async function place(latitude, longitude) {
@@ -526,6 +694,26 @@ function openCheckout(item, title) {
       totalAmount.textContent = 'Итого '+money.format(quote.price + quote.delivery);
       submit.disabled = saving;
     } catch (error) { if (id === quoteId) message.textContent = error.message; }
+  }
+
+  async function offerLastAddress(setPin) {
+    showSavedPoint = setPin;
+    if (savedPointControl) return;
+    if (user?.role !== 'customer') return;
+    const data = await api('orders').catch(() => null);
+    const last = data?.orders.find(order => order.address && Number.isFinite(order.lat) && Number.isFinite(order.lon));
+    if (!last || !map.isConnected || !checkout.box.open) return;
+    if (savedPointControl) return;
+    const saved = button('Использовать последний адрес', () => {
+      addressRevision++;
+      address.value = autofilledAddress = last.address;
+      showSavedPoint(last.lat,last.lon);
+      mapInfo.textContent = 'Выбран последний адрес доставки. При необходимости поправьте точку.';
+      place(last.lat,last.lon);
+    });
+    saved.title = last.address;
+    savedPointControl = saved;
+    mapActions.append(saved);
   }
 
   async function selectMapPoint(lat, lon) {
@@ -546,7 +734,7 @@ function openCheckout(item, title) {
     place(lat,lon);
   }
 
-  function manualMap() {
+  function manualMap(savedPoint) {
     map.replaceChildren();
     mapInfo.textContent = 'Отметьте точку вручную для расчёта доставки.';
     (mapLoad ??= loadMap().catch(error => { mapLoad = null; throw error; })).then(async L => {
@@ -557,12 +745,20 @@ function openCheckout(item, title) {
       maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
     }).addTo(instance);
     const circle = L.circleMarker([57.815,28.335], { color:'#ff525b',fillColor:'#f32f3a',fillOpacity:1,radius:8 });
+    if (savedPoint) {
+      circle.setLatLng(savedPoint).addTo(instance);
+      instance.setView(savedPoint,16);
+    }
     const setPoint = latLng => {
       circle.setLatLng(latLng).addTo(instance);
       selectMapPoint(latLng.lat,latLng.lng);
     };
     instance.on('click', event => setPoint(event.latlng));
-    mapWrap.append(button('Поставить точку в центре карты', () => setPoint(instance.getCenter())));
+    offerLastAddress((lat,lon) => {
+      circle.setLatLng([lat,lon]).addTo(instance);
+      instance.setView([lat,lon],16);
+    });
+    mapActions.prepend(button('Поставить точку в центре карты', () => setPoint(instance.getCenter())));
     const response = await fetch('./public/data/delivery-zone.json');
     if (response.ok && map.isConnected && checkout.box.open) {
       const boundary = await response.json();
@@ -592,10 +788,17 @@ function openCheckout(item, title) {
       preview();
     });
     address.addEventListener('change', preview);
-    if (!pagesPreview) mapWrap.append(button('Указать точку для расчёта', event => {
-      event.currentTarget.remove();
-      manualMap();
-    }));
+    if (!pagesPreview) {
+      const manual = button('Указать точку для расчёта', () => {
+        manual.remove();
+        manualMap();
+      });
+      mapActions.prepend(manual);
+      offerLastAddress((lat,lon) => {
+        manual.remove();
+        manualMap([lat,lon]);
+      });
+    }
     preview();
   }
 
@@ -672,10 +875,15 @@ function openCheckout(item, title) {
       event.preventDefault();
       searchAddress();
     });
-    instance.events.add('click', event => {
-      const coords = event.get('coords');
+    const selectYandexPoint = coords => {
       showPin(coords,'islands#redDotIcon');
       selectMapPoint(...coords);
+    };
+    instance.events.add('click', event => selectYandexPoint(event.get('coords')));
+    mapActions.prepend(button('Поставить точку в центре карты', () => selectYandexPoint(instance.getCenter())));
+    offerLastAddress((lat,lon) => {
+      showPin([lat,lon],'islands#redDotIcon');
+      instance.setCenter([lat,lon],16);
     });
     if (config.suggest) {
       suggest = new ymaps.SuggestView(address,{boundedBy:[[57.68,27.98],[58.05,28.65]]});
@@ -691,10 +899,12 @@ function openCheckout(item, title) {
     message.textContent = '';
     try {
       const order = await api('order', { ...Object.fromEntries(new FormData(form)), ...point, product:item.id, requestId });
+      const photo = item.image?.path ? item.image : orderProductPhoto(order,await orderCatalogueItems());
+      if (!checkout.box.open || !form.isConnected) return;
       currentMap?.remove();
       currentMap = null;
-      heading(checkout,'Оплата заказа');
-      checkout.content.append(orderCard(order,false), el('p','Онлайн-оплата пока недоступна. Заказ сохранён в личном кабинете со статусом «Ожидает оплаты».','shop-muted'),
+      heading(checkout,'Заказ получен');
+      checkout.content.append(orderCard(order,false,null,false,photo), el('p','Статус заказа можно проверить в личном кабинете.','shop-muted'),
         button('Открыть мои заказы', () => { checkout.box.close(); openAccount(); }, true));
     } catch (error) {
       message.textContent = error.message;
@@ -722,7 +932,10 @@ export const deliveryStock = stock;
 export function catalogueAction(item, title, entries, inquire) {
   const actions = el('div', '', 'shop-product-action');
   if (deliveryAvailable(item, entries)) {
-    actions.append(button('Заказать доставку', () => openCheckout(item, title), true));
+    actions.append(button('Заказать доставку', () => {
+      if (pagesPreview) openCheckout(item,title);
+      else openAccount(() => openCheckout(item,title));
+    }, true));
   } else if (!(item.price_rub > 0)) {
     const inStock = entries[item.id] === true;
     const label = inStock ? 'Уточнить цену' : 'Уточнить наличие и цену';
