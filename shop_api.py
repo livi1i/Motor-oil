@@ -21,7 +21,7 @@ MSK = dt.timezone(dt.timedelta(hours=3))
 PENDING = 'Заказ получен'
 CONFIRMED = 'Подтверждён'
 ORDER_OUTCOMES = {'confirm': CONFIRMED, 'declined': 'Отклонён', 'delivered': 'Доставлен'}
-CONSENT_VERSION = '2026-12-01'
+CONSENT_VERSION = '2026-12-08'
 DB = pathlib.Path(os.environ.get('MOTOR_SHOP_DB', str(pathlib.Path(os.environ.get('LOCALAPPDATA', pathlib.Path.home())) / 'MotorPskov' / 'shop.sqlite3')))
 
 @contextmanager
@@ -40,6 +40,13 @@ def setup():
         CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, customer INTEGER NOT NULL, request_id TEXT NOT NULL, created TEXT, details TEXT, UNIQUE(customer, request_id));
         CREATE TABLE IF NOT EXISTS events (day TEXT, visitor TEXT, views INTEGER DEFAULT 0, products INTEGER DEFAULT 0, clicks INTEGER DEFAULT 0, PRIMARY KEY(day, visitor));
         CREATE TABLE IF NOT EXISTS attempts (actor TEXT PRIMARY KEY, window INTEGER, count INTEGER);
+        CREATE TABLE IF NOT EXISTS privacy_queue (
+          kind TEXT NOT NULL, target TEXT NOT NULL, due TEXT NOT NULL,
+          PRIMARY KEY(kind, target)
+        );
+        CREATE TABLE IF NOT EXISTS privacy_log (
+          kind TEXT NOT NULL, target TEXT NOT NULL, removed_at TEXT NOT NULL
+        );
         ''')
 
 def password_hash(password, salt=None):
@@ -341,6 +348,8 @@ def dispatch(handler,path,obj,db,cookies):
             if not hmac.compare_digest(expected,password_hash(password,expected.split(':')[0])):
                 raise ValueError('Проверьте логин и пароль.')
             uid = record['id']
+            if db.execute("SELECT 1 FROM privacy_queue WHERE kind='account' AND target=?", (str(uid),)).fetchone():
+                raise ValueError('Этот личный кабинет закрыт.')
             db.execute('DELETE FROM attempts WHERE actor=?', (account_actor,))
         new = secrets.token_urlsafe(32)
         db.execute('DELETE FROM sessions WHERE token=? OR expires<=?',(token,int(time.time())))
@@ -352,6 +361,9 @@ def dispatch(handler,path,obj,db,cookies):
         cookies.append(set_cookie(handler,'motor_session','',0))
         return {}
     if post and path=='/api/shop/disable-analytics':
+        visitor = cookie_value(handler,'motor_visit')
+        if visitor:
+            db.execute('DELETE FROM events WHERE visitor=?', (visitor,))
         cookies.append(set_cookie(handler,'motor_visit','',0))
         return {}
     if post and path=='/api/shop/event':
@@ -376,6 +388,8 @@ def dispatch(handler,path,obj,db,cookies):
             raise PermissionError()
         request_id=field(obj,'requestId',80)
         db.execute('BEGIN IMMEDIATE')
+        if not db.execute('SELECT 1 FROM sessions WHERE token=? AND account=? AND expires>?', (token, user['id'], int(time.time()))).fetchone():
+            raise PermissionError()
         existing=db.execute('SELECT id,created,details FROM orders WHERE customer=? AND request_id=?',(user['id'],request_id)).fetchone()
         if existing:
             return dict(id=existing['id'],created=existing['created'],**json.loads(existing['details']))

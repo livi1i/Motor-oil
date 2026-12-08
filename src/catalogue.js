@@ -1,4 +1,4 @@
-import { catalogueAction, deliveryAvailable, deliveryStock, trackProduct } from './shop.js?v=delivery-map-8';
+import { catalogueAction, deliveryAvailable, deliveryStock, trackProduct } from './shop.js?v=terms-1';
 import { mountCategoryMenu } from './category-menu.js';
 import { bindVkInquiry } from './vk-inquiry.js';
 export const normalizeOil=value=>String(value??'').toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/\s+/g,' ').trim();

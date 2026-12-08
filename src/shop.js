@@ -268,7 +268,7 @@ function auth(mode, done) {
     const check = el('input');
     check.type = 'checkbox';
     check.name = 'consent';
-    check.value = '2026-12-01';
+    check.value = '2026-12-08';
     check.required = true;
     row.append(check, el('span', 'Согласен на обработку персональных данных'));
     const documents = el('div', '', 'shop-consent-documents');
@@ -369,21 +369,23 @@ function orderCard(order, owner, onUpdate, canRepeat = false, photo) {
   meta.append(el('span', 'Заказ № ' + order.id, 'shop-muted'), el('span', orderLabel(order), 'shop-order-status'));
   card.append(meta, el('h3', order.product),
     el('p', dates.format(new Date(order.when)), 'shop-order-time'),
-    el('p', order.address),
+    el('p', order.address || 'Данные доставки удалены', 'shop-muted'),
     el('strong', order.total == null ? 'Цена товара уточняется' : money.format(order.total), 'shop-order-total'),
     el('p', 'В том числе доставка ' + money.format(order.delivery), 'shop-muted'),
     el('p', 'Оформлен ' + dates.format(new Date(order.created)), 'shop-muted'));
   if (owner) {
-    const contact = el('div', '', 'shop-order-actions');
-    const call = el('a', 'Позвонить', 'shop-button');
-    call.href = 'tel:' + order.phone;
-    const pin = el('a', 'Открыть маршрут', 'shop-button');
-    const destination = Number.isFinite(order.lat) && Number.isFinite(order.lon) ? order.lat + ',' + order.lon : order.address;
-    pin.href = 'https://yandex.ru/maps/?mode=routes&rtext=~' + encodeURIComponent(destination);
-    pin.target = '_blank';
-    pin.rel = 'noopener noreferrer';
-    contact.append(call,pin);
-    card.append(el('p', order.name + ' · ' + order.phone), contact);
+    if (order.phone && order.address) {
+      const contact = el('div', '', 'shop-order-actions');
+      const call = el('a', 'Позвонить', 'shop-button');
+      call.href = 'tel:' + order.phone;
+      const pin = el('a', 'Открыть маршрут', 'shop-button');
+      const destination = Number.isFinite(order.lat) && Number.isFinite(order.lon) ? order.lat + ',' + order.lon : order.address;
+      pin.href = 'https://yandex.ru/maps/?mode=routes&rtext=~' + encodeURIComponent(destination);
+      pin.target = '_blank';
+      pin.rel = 'noopener noreferrer';
+      contact.append(call,pin);
+      card.append(el('p', order.name + ' · ' + order.phone), contact);
+    }
     if (group === 'pending' || group === 'confirmed') {
       const actions = el('div', '', 'shop-order-actions');
       const message = status();
@@ -668,7 +670,13 @@ function openCheckout(item, title) {
   const message = status();
   const submit = el('button','Оформить заказ','shop-button shop-primary');
   submit.disabled = true;
-  form.append(mapWrap,totals,el('small',pagesPreview ? 'Предпросмотр. Для расчёта доставки и оформления заказа требуется серверная версия сайта.' : 'Заказ сохранится в личном кабинете. Онлайн-оплата пока недоступна.', 'shop-muted'),submit,message);
+  const terms = el('a','Условия продажи, доставки и возврата');
+  terms.href = './terms.html';
+  terms.target = '_blank';
+  terms.rel = 'noopener';
+  const documents = el('div','','shop-consent-documents');
+  documents.append(terms);
+  form.append(mapWrap,totals,el('small',pagesPreview ? 'Предпросмотр. Для расчёта доставки и оформления заказа требуется серверная версия сайта.' : 'Заказ сохранится в личном кабинете. Онлайн-оплата пока недоступна.', 'shop-muted'),documents,submit,message);
   checkout.content.append(form);
   if (!checkout.box.open) checkout.box.showModal();
 

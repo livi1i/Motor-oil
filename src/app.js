@@ -1,4 +1,4 @@
-import { updateDirectionPhone } from './shop.js?v=delivery-map-8';
+import { updateDirectionPhone } from './shop.js?v=terms-1';
 import { mountWashCatalogue } from './wash-catalogue.js';
 import { mountCategoryMenu } from './category-menu.js';
 import { bindVkInquiry } from './vk-inquiry.js';
@@ -411,7 +411,7 @@ let catalogueObserver;
 let catalogueReady;
 function loadOilCatalogue(){
   catalogueObserver?.disconnect();
-  catalogueReady??=import('./catalogue.js?v=skeleton-1')
+  catalogueReady??=import('./catalogue.js?v=terms-1')
     .then(({mountOilCatalogue})=>mountOilCatalogue({openShops:()=>setFilter('oils')}))
     .catch(()=>{
       document.querySelector('#oil-grid').replaceChildren();
