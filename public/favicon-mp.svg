@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Мотор Псков</title>
+  <rect width="64" height="64" rx="13" fill="#151515"/>
+  <path fill="#fff" d="M7 44V20h6l6 10 6-10h6v24h-6V30l-6 10-6-10v14z"/>
+  <path fill="#e01b22" d="M36 44V20h21v24h-6V26h-9v18z"/>
+</svg>
