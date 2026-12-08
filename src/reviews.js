@@ -1,58 +1,135 @@
-const track=document.querySelector('#review-track');
-const textList=document.querySelector('#review-text-list');
-const buttons=[...document.querySelectorAll('[data-review-type]')];
-const previous=document.querySelector('#reviews-prev'),next=document.querySelector('#reviews-next');
-const dialog=document.querySelector('#review-photo-dialog');
-const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-const data=await fetch('./data/reviews/photo-reviews.json').then(response=>{if(!response.ok)throw Error('Reviews unavailable');return response.json();}).catch(()=>({reviews:[]}));
-function render(type){
- buttons.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.reviewType===type)));
- const reviews=data.reviews.filter(review=>review.type===type && [4,5].includes(review.rating));document.querySelector('.review-arrows').hidden=reviews.length<=1;track.replaceChildren();
- for(const review of reviews){
-  const card=document.createElement('article');card.className='review-card';
-  const photo=document.createElement('button');photo.type='button';photo.className='review-photo';photo.setAttribute('aria-label','Увеличить фотографию: '+review.author);
-  const image=document.createElement('img');image.src=review.photo;image.alt='Фотография из отзыва '+review.author;image.loading='lazy';image.decoding='async';image.width=640;image.height=480;photo.append(image);
-  const zoom=document.createElement('span');zoom.className='review-zoom';zoom.textContent='Посмотреть фото ↗';photo.append(zoom);
-  photo.addEventListener('click',()=>{const large=document.querySelector('#review-photo-large');large.src=review.photo;large.alt=image.alt;document.querySelector('#review-photo-caption').textContent=review.author+' · '+review.address;dialog.showModal();});
-  const body=document.createElement('div');body.className='review-copy';
-  const address=document.createElement('p');address.className='review-address';address.textContent=review.address;
-  const quote=document.createElement('blockquote');quote.textContent='«'+review.quote+'»';
-  const author=document.createElement('p');author.className='review-author';author.textContent=review.author;
-  const date=document.createElement('p');date.className='review-date';date.textContent=review.date+' · '+review.source;
-  const source=document.createElement('a');source.href=review.url;source.target='_blank';source.rel='noopener noreferrer';source.className='review-source';source.textContent='Читать отзыв в '+review.source+' ↗';
-  const rating=document.createElement('p');rating.className='review-rating';rating.setAttribute('aria-label','Оценка автора: '+review.rating+' из 5');rating.innerHTML='<span aria-hidden="true">'+ '★'.repeat(review.rating)+'</span><strong>'+review.rating+' / 5</strong>';
-  body.append(address,rating,quote,author,date,source);card.append(photo,body);track.append(card);
- }
- if(!reviews.length){const p=document.createElement('p');p.textContent='Отзывы временно недоступны.';track.append(p);}
- renderTextReviews(type);
- track.scrollLeft=0;requestAnimationFrame(updateArrows);
+const tabs = [...document.querySelectorAll('[data-review-type]')];
+const photoDialog = document.querySelector('#review-photo-dialog');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const data = await fetch('./data/reviews/photo-reviews.json?v=reviews-4')
+  .then(response => response.ok ? response.json() : Promise.reject())
+  .catch(() => ({ reviews: [], textReviews: [] }));
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
 }
-function renderTextReviews(type) {
- const entries = (data.textReviews ?? []).filter(review => review.type === type && [4,5].includes(review.rating));
- textList.closest('.review-text-column').hidden = !entries.length;
- textList.replaceChildren(...entries.map(review => {
-   const card = document.createElement('article');
-   card.className = 'review-text-card';
-   const rating = document.createElement('p');
-   rating.className = 'review-rating';
-   rating.setAttribute('aria-label', 'Оценка автора: ' + review.rating + ' из 5');
-   rating.textContent = '★ '.repeat(review.rating).trim() + '  ·  ' + review.rating + '/5';
-   const quote = document.createElement('blockquote');
-   quote.textContent = '«' + review.quote + '»';
-   const source = document.createElement('a');
-   source.href = review.url;
-   source.target = '_blank';
-   source.rel = 'noopener noreferrer';
-   source.className = 'review-text-source';
-   source.textContent = review.author + ' · ' + review.source;
-   card.append(rating, quote, source);
-   return card;
- }));
+
+function renderPhoto(review) {
+  const button = element('button', 'review-photo');
+  button.type = 'button';
+  button.setAttribute('aria-label', 'Увеличить фотографию: ' + review.author);
+  const image = new Image(640, 480);
+  image.src = review.photo;
+  image.alt = 'Фотография из отзыва ' + review.author;
+  image.loading = 'lazy';
+  image.decoding = 'async';
+  button.append(image, element('span', 'review-zoom', 'Посмотреть фото'));
+  button.addEventListener('click', () => {
+    const large = document.querySelector('#review-photo-large');
+    large.src = image.src;
+    large.alt = image.alt;
+    document.querySelector('#review-photo-caption').textContent = [review.author, review.address].filter(Boolean).join(' · ');
+    photoDialog.showModal();
+  });
+  return button;
 }
-function updateArrows(){previous.disabled=track.scrollLeft<2;next.disabled=track.scrollLeft+track.clientWidth>=track.scrollWidth-2;}
-function move(direction){track.scrollBy({left:direction*(track.querySelector('.review-card')?.getBoundingClientRect().width+20||track.clientWidth),behavior:reduce.matches?'instant':'smooth'});}
-buttons.forEach(button=>button.addEventListener('click',()=>render(button.dataset.reviewType)));
-previous.addEventListener('click',()=>move(-1));next.addEventListener('click',()=>move(1));track.addEventListener('scroll',updateArrows,{passive:true});new ResizeObserver(updateArrows).observe(track);
-track.addEventListener('keydown',event=>{if(event.target===track&&['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();move(event.key==='ArrowRight'?1:-1);}});
-dialog.addEventListener('click',event=>{if(event.target===dialog){const box=dialog.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)dialog.close();}});
+
+function renderCard(review) {
+  const card = element('article', 'review-card');
+  if (review.photo) card.append(renderPhoto(review));
+  const body = element('div', 'review-copy');
+  const rating = element('p', 'review-rating');
+  rating.setAttribute('aria-label', 'Оценка автора: ' + review.rating + ' из 5');
+  const stars = element('span', '', '★'.repeat(review.rating));
+  stars.setAttribute('aria-hidden', 'true');
+  rating.append(stars, element('strong', '', review.rating + ' / 5'));
+  const quote = element('blockquote', '', review.quote + (review.excerpt && !review.quote.endsWith('…') ? '…' : ''));
+  const source = element('a', 'review-source filter', 'Читать полный отзыв ↗');
+  source.href = review.url;
+  source.target = '_blank';
+  source.rel = 'noopener noreferrer';
+  source.setAttribute('aria-label', 'Читать полный отзыв: ' + review.author + ' · ' + review.source);
+  body.append(
+    element('p', 'review-address', review.address),
+    rating,
+    quote,
+    element('p', 'review-author', review.author),
+    element('p', 'review-date', [review.date, review.source].filter(Boolean).join(' · ')),
+    source
+  );
+  card.append(body);
+  return card;
+}
+
+function createLane(prefix, trackId, entries) {
+  const shuffled = entries.filter(review => review.quote?.trim());
+  for (let index = shuffled.length - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[other]] = [shuffled[other], shuffled[index]];
+  }
+  const track = document.getElementById(trackId);
+  const lane = track.closest('.review-lane');
+  const previous = document.getElementById(prefix + '-prev');
+  const next = document.getElementById(prefix + '-next');
+  const scrollbar = lane.querySelector('.review-scrollbar');
+  const arrows = previous.parentElement;
+
+  function update() {
+    const max = track.scrollWidth - track.clientWidth;
+    const canScroll = max > 2;
+    previous.disabled = track.scrollLeft < 2;
+    next.disabled = track.scrollLeft >= max - 2;
+    arrows.hidden = !canScroll;
+    scrollbar.hidden = !canScroll;
+    scrollbar.max = String(Math.max(0, max));
+    scrollbar.value = String(Math.round(track.scrollLeft));
+  }
+
+  function move(direction) {
+    track.classList.remove('is-dragging');
+    const card = track.firstElementChild;
+    if (!card) return;
+    const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+    track.scrollBy({
+      left: direction * (card.getBoundingClientRect().width + gap),
+      behavior: reducedMotion.matches ? 'instant' : 'smooth'
+    });
+  }
+
+  previous.addEventListener('click', () => move(-1));
+  next.addEventListener('click', () => move(1));
+  track.addEventListener('scroll', update, { passive: true });
+  track.addEventListener('keydown', event => {
+    if (event.target !== track || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    move(event.key === 'ArrowRight' ? 1 : -1);
+  });
+  scrollbar.addEventListener('input', () => {
+    const offset = Number(scrollbar.value);
+    track.classList.add('is-dragging');
+    track.scrollLeft = offset;
+  });
+  new ResizeObserver(update).observe(track);
+
+  return type => {
+    const cards = shuffled.filter(review => review.type === type && [4, 5].includes(review.rating));
+    lane.hidden = !cards.length;
+    track.replaceChildren(...cards.map(renderCard));
+    track.classList.remove('is-dragging');
+    track.scrollLeft = 0;
+    update();
+  };
+}
+
+const renderPhotoLane = createLane('reviews', 'review-track', data.reviews);
+const renderTextLane = createLane('text-reviews', 'review-text-list', data.textReviews ?? []);
+function render(type) {
+  tabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.reviewType === type)));
+  renderPhotoLane(type);
+  renderTextLane(type);
+}
+tabs.forEach(tab => tab.addEventListener('click', () => render(tab.dataset.reviewType)));
+photoDialog.addEventListener('click', event => {
+  if (event.target !== photoDialog) return;
+  const box = photoDialog.getBoundingClientRect();
+  if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) photoDialog.close();
+});
 render('oils');

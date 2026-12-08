@@ -937,13 +937,15 @@ export function deliveryAvailable(item, entries) {
 
 export const deliveryStock = stock;
 
+export function requestProductDelivery(item, title) {
+  if (pagesPreview) openCheckout(item, title);
+  else openAccount(() => openCheckout(item, title));
+}
+
 export function catalogueAction(item, title, entries, inquire) {
   const actions = el('div', '', 'shop-product-action');
   if (deliveryAvailable(item, entries)) {
-    actions.append(button('Заказать доставку', () => {
-      if (pagesPreview) openCheckout(item,title);
-      else openAccount(() => openCheckout(item,title));
-    }, true));
+    actions.append(button('Заказать доставку', () => requestProductDelivery(item, title), true));
   } else if (!(item.price_rub > 0)) {
     const inStock = entries[item.id] === true;
     const label = inStock ? 'Уточнить цену' : 'Уточнить наличие и цену';

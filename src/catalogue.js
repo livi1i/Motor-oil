@@ -1,4 +1,4 @@
-import { catalogueAction, deliveryAvailable, deliveryStock, trackProduct } from './shop.js?v=terms-1';
+import { catalogueAction, deliveryAvailable, deliveryStock, requestProductDelivery, trackProduct } from './shop.js?v=delivery-1';
 import { mountCategoryMenu } from './category-menu.js';
 import { bindVkInquiry } from './vk-inquiry.js';
 export const normalizeOil=value=>String(value??'').toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/\s+/g,' ').trim();
@@ -124,7 +124,14 @@ export async function mountOilCatalogue({openShops=()=>{}}={}){
    }
    return image;
  }
- function openItem(item,button){selected=item;opener=button;const target=document.querySelector('#oil-detail');target.replaceChildren();const media=el('div','oil-detail-media');media.append(photo(item,'oil-detail-image'));const text=el('div','oil-detail-copy');text.append(el('p','oil-detail-brand',item.brand));const title=el('h2','',productDisplayName(item));title.id='oil-dialog-title';text.append(title);const specs=el('p','oil-detail-spec',[item.sae,volumeLabel(item.volume_liters)].filter(Boolean).join(' · '));text.append(specs,el('p','oil-detail-price',money(item.price_rub)+(item.sale_unit==='л'&&item.price_rub!=null?' / л':item.sale_unit==='см'&&item.price_rub!=null?' / ед. учёта':'')));if(item.inventory_price_source && item.price_rub != null)text.append(el('p','oil-price-date','Цена по отчёту от 26.11.2026 · магазин на ул. Киселёва'));if(item.price_valid_from)text.append(el('p','oil-price-date','Цена указана с '+item.price_valid_from.split('-').reverse().join('.')+'.')); if(item.image?.required_caption)text.append(el('p','oil-photo-note',item.image.required_caption));const overview=el('div','oil-detail-overview');overview.append(media,text);target.append(overview);trackProduct();document.querySelector('#oil-question').value='';document.querySelector('#oil-request-result').hidden=true;dialog.showModal();}
+ const orderDeliveryButton=document.querySelector('#oil-order-delivery');
+ orderDeliveryButton.addEventListener('click',()=>{
+  if(!selected||!deliveryAvailable(selected,entries))return;
+  const item=selected;
+  dialog.close();
+  requestProductDelivery(item, productDisplayName(item));
+ });
+ function openItem(item,button){selected=item;opener=button;orderDeliveryButton.hidden=!deliveryAvailable(item,entries);const target=document.querySelector('#oil-detail');target.replaceChildren();const media=el('div','oil-detail-media');media.append(photo(item,'oil-detail-image'));const text=el('div','oil-detail-copy');text.append(el('p','oil-detail-brand',item.brand));const title=el('h2','',productDisplayName(item));title.id='oil-dialog-title';text.append(title);const specs=el('p','oil-detail-spec',[item.sae,volumeLabel(item.volume_liters)].filter(Boolean).join(' · '));text.append(specs,el('p','oil-detail-price',money(item.price_rub)+(item.sale_unit==='л'&&item.price_rub!=null?' / л':item.sale_unit==='см'&&item.price_rub!=null?' / ед. учёта':'')));if(item.inventory_price_source && item.price_rub != null)text.append(el('p','oil-price-date','Цена по отчёту от 26.11.2026 · магазин на ул. Киселёва'));if(item.price_valid_from)text.append(el('p','oil-price-date','Цена указана с '+item.price_valid_from.split('-').reverse().join('.')+'.')); if(item.image?.required_caption)text.append(el('p','oil-photo-note',item.image.required_caption));const overview=el('div','oil-detail-overview');overview.append(media,text);target.append(overview);trackProduct();document.querySelector('#oil-question').value='';document.querySelector('#oil-request-result').hidden=true;dialog.showModal();}
  function render(enter=false){
   entranceObserver?.disconnect();
   delete grid.dataset.oilEntrance;
@@ -159,7 +166,7 @@ export async function mountOilCatalogue({openShops=()=>{}}={}){
  function changed(){if(!items.length)return;shown=12;render();}
  query.addEventListener('input',changed);for(const control of [brand,volume,sae])control.addEventListener('change',changed);
  category.addEventListener('change',()=>{syncCategoryFilters();changed();});
- reset.addEventListener('click',()=>{query.value=category.value='';syncCategoryMenu?.();syncCategoryFilters();changed();});more.addEventListener('click',()=>{shown+=12;render();});dialog.addEventListener('click',event=>{if(event.target===dialog){const box=dialog.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)dialog.close();}});dialog.addEventListener('close',()=>opener?.focus({preventScroll:true}));
+ reset.addEventListener('click',()=>{query.value=category.value='';syncCategoryMenu?.();syncCategoryFilters();changed();});more.addEventListener('click',()=>{shown+=12;render();});dialog.addEventListener('click',event=>{if(event.target===dialog){const box=dialog.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)dialog.close();}});dialog.addEventListener('close',()=>{if(!document.querySelector('dialog[open]'))opener?.focus({preventScroll:true});});
  const requestText=document.querySelector('#oil-request-text');
  const resetVkInquiry=bindVkInquiry({
   text:requestText,
