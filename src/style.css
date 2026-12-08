@@ -2031,3 +2031,10 @@ body:has(.cookie-notice:not([hidden])) .back-to-top { visibility: hidden; }
   .header .header-inner { width: calc(100% - 24px); }
   .header-hours { max-width: 100%; }
 }
+
+.shop-password-field { position: relative; display: block; min-width: 0; }
+.shop-form .shop-password-field input { width: 100%; padding-inline-end: 48px; }
+.shop-password-toggle { position: absolute; inset: 0 0 0 auto; display: grid; place-items: center; width: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.shop-password-toggle svg { width: 20px; height: 20px; }
+.shop-password-toggle:hover { color: var(--ink); }
+.shop-form .shop-consent input:focus-visible { outline-color: var(--muted); }

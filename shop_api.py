@@ -397,6 +397,8 @@ def dispatch(handler,path,obj,db,cookies):
         when = dt.datetime.strptime(field(obj,'when',16),'%Y-%m-%dT%H:%M').replace(tzinfo=MSK)
         if when < now+dt.timedelta(hours=1) or not 0 <= (when.date()-now.date()).days < 7:
             raise ValueError('Выберите доставку на ближайшие 7 дней, не раньше чем через час по времени Пскова.')
+        if not dt.time(10) <= when.time() <= dt.time(19):
+            raise ValueError('Выберите время доставки с 10:00 до 19:00 МСК.')
         quote = delivery(obj)
         price = item['price_rub']
         order = dict(product=item['name'],productId=item['id'],price=price,**quote,total=round(price+quote['delivery'],2), status=PENDING,

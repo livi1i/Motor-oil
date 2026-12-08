@@ -95,6 +95,9 @@ function deliverySchedule(form) {
   const dateLabel = new Intl.DateTimeFormat('ru-RU',{day:'numeric', month:'long', timeZone:'UTC'});
   const moscowNow = new Date(Date.now()+3*3600000);
   const from = Math.ceil((moscowNow.getTime()+3600000)/60000)*60000;
+  const minute = 60000;
+  const opens = 10 * 60 * minute;
+  const closes = 19 * 60 * minute;
   const dayStart = Date.UTC(moscowNow.getUTCFullYear(),moscowNow.getUTCMonth(),moscowNow.getUTCDate());
   function selectField(key,label) {
     const wrapper = el('div','', 'shop-schedule-field');
@@ -108,22 +111,24 @@ function deliverySchedule(form) {
     return select;
   }
   const day = selectField('shop-delivery-day','Дата доставки');
-  const time = selectField('shop-delivery-time','Время по Пскову');
+  const time = selectField('shop-delivery-time','Время доставки (10:00–19:00 МСК)');
   for (let offset=0;offset<7;offset++) {
     const date = new Date(dayStart+offset*86400000);
-    if (date.getTime()+86400000>from) day.add(new Option(dateLabel.format(date),date.toISOString().slice(0,10)));
+    if (date.getTime()+closes>=from) day.add(new Option(dateLabel.format(date),date.toISOString().slice(0,10)));
   }
   const syncDay = mountCategoryMenu(day,'shop-delivery-day-label');
   const syncTime = mountCategoryMenu(time,'shop-delivery-time-label');
   const update = () => { timestamp.value = day.value+'T'+time.value; };
   function updateTimes() {
     const midnight = Date.parse(day.value+'T00:00:00Z');
-    const first = Math.max(midnight,from);
+    const first = Math.max(midnight+opens,from);
+    const last = midnight+closes;
     time.replaceChildren();
-    for(let ms=first;ms<midnight+86400000;ms+=900000) {
+    for(let ms=first;ms<=last;ms+=15*minute) {
       const hour = new Date(ms).toISOString().slice(11,16);
       time.add(new Option(hour,hour));
     }
+    if (time.options[time.options.length - 1]?.value !== '19:00') time.add(new Option('19:00', '19:00'));
     syncTime();
     update();
   }
@@ -262,6 +267,18 @@ function auth(mode, done) {
   }
   const password = input(form, 'password', 'Пароль', 'password', register ? 'new-password' : 'current-password');
   password.maxLength = 128;
+  const passwordWrap = el('span', '', 'shop-password-field');
+  password.replaceWith(passwordWrap);
+  const reveal = el('button', '', 'shop-password-toggle');
+  reveal.type = 'button';
+  function showPassword(visible) {
+    password.type = visible ? 'text' : 'password';
+    reveal.setAttribute('aria-label', visible ? 'Скрыть пароль' : 'Показать пароль');
+    reveal.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>' + (visible ? '<path d="m3 3 18 18"/>' : '') + '</svg>';
+  }
+  showPassword(false);
+  reveal.addEventListener('click', () => showPassword(password.type === 'password'));
+  passwordWrap.append(password, reveal);
   if (register) password.minLength = 10;
   if (register) {
     const row = el('label', '', 'shop-consent');
@@ -563,10 +580,6 @@ function dashboard() {
   }
   tab(owner ? 'Заказы' : 'Мои заказы', 'orders');
   if (owner) tab('Посещаемость', 'stats');
-  controls.append(button('Вернуться в каталог', () => {
-    account.box.close();
-    location.href = './#oil-catalogue';
-  }));
   controls.append(button('Выйти', async () => {
     try { await api('logout', {}); user = null; auth('login'); }
     catch (error) { panel.textContent = error.message; }
@@ -685,6 +698,9 @@ function openCheckout(item, title) {
   let quoteId = 0;
   let addressRevision = 0;
   let autofilledAddress = '';
+  let lookupQuery = '';
+  let updateAddressPreview = () => {};
+  let showAddressPoint = () => {};
   let savedPointControl;
   let showSavedPoint;
   let saving = false;
@@ -726,6 +742,7 @@ function openCheckout(item, title) {
 
   async function selectMapPoint(lat, lon) {
     const revision = ++addressRevision;
+    lookupQuery = '';
     resetDeliveryPoint();
     if (isAddingAddressDetails()) address.value = '';
     autofilledAddress = '';
@@ -744,7 +761,7 @@ function openCheckout(item, title) {
 
   function manualMap(savedPoint) {
     map.replaceChildren();
-    mapInfo.textContent = 'Отметьте точку вручную для расчёта доставки.';
+    if(!point) mapInfo.textContent = 'Отметьте точку вручную для расчёта доставки.';
     (mapLoad ??= loadMap().catch(error => { mapLoad = null; throw error; })).then(async L => {
     if (!map.isConnected || !checkout.box.open) return;
     const instance = L.map(map).setView([57.815,28.335],12);
@@ -757,6 +774,7 @@ function openCheckout(item, title) {
       circle.setLatLng(savedPoint).addTo(instance);
       instance.setView(savedPoint,16);
     }
+    showAddressPoint = ([lat,lon]) => { circle.setLatLng([lat,lon]).addTo(instance); instance.setView([lat,lon],16); };
     const setPoint = latLng => {
       circle.setLatLng(latLng).addTo(instance);
       selectMapPoint(latLng.lat,latLng.lng);
@@ -790,16 +808,11 @@ function openCheckout(item, title) {
       if (frame.src !== url) frame.src = url;
     };
     map.append(frame);
-    address.addEventListener('keydown', event => {
-      if (event.key !== 'Enter' || event.isComposing) return;
-      event.preventDefault();
-      preview();
-    });
-    address.addEventListener('change', preview);
+    updateAddressPreview = preview;
     if (!pagesPreview) {
       const manual = button('Указать точку для расчёта', () => {
         manual.remove();
-        manualMap();
+        manualMap(point && [point.lat,point.lon]);
       });
       mapActions.prepend(manual);
       offerLastAddress((lat,lon) => {
@@ -824,14 +837,47 @@ function openCheckout(item, title) {
   address.addEventListener('input', () => {
     if (isAddingAddressDetails()) return;
     addressRevision++;
+    lookupQuery = '';
     resetDeliveryPoint();
+  });
+  async function applyAddress(value = address.value) {
+    const query = value.trim();
+    if (!query || query === lookupQuery || (isAddingAddressDetails() && point)) return;
+    updateAddressPreview();
+    if (pagesPreview) return;
+    lookupQuery = query;
+    const revision = ++addressRevision;
+    resetDeliveryPoint();
+    mapInfo.textContent = 'Ищем адрес…';
+    try {
+      const {match} = await api('address', { query });
+      if (revision !== addressRevision || !map.isConnected || !checkout.box.open) return;
+      if (!match) {
+        lookupQuery = '';
+        mapInfo.textContent = 'Точный адрес не найден. Уточните населённый пункт и номер дома или поставьте метку вручную.';
+        return;
+      }
+      showAddressPoint([match.lat, match.lon]);
+      mapInfo.textContent = 'Найден адрес: '+match.address+'. При необходимости поправьте точку на карте.';
+      place(match.lat, match.lon);
+    } catch {
+      if (revision !== addressRevision || !map.isConnected || !checkout.box.open) return;
+      lookupQuery = '';
+      mapInfo.textContent = 'Поиск по адресу недоступен. Отметьте точку доставки на карте.';
+    }
+  }
+  address.addEventListener('change', () => applyAddress());
+  address.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing || !address.value.trim()) return;
+    event.preventDefault();
+    applyAddress();
   });
   (yandexLoad ??= loadYandexMap().catch(() => { yandexLoad = null; return null; })).then(config => {
     if (!map.isConnected || !checkout.box.open) return;
     if (!config) return previewMap();
     const ymaps = window.ymaps;
     const instance = new ymaps.Map(map,{center:[57.815,28.335],zoom:12,controls:['zoomControl']});
-    mapInfo.textContent = 'Нажмите на Яндекс Карту, чтобы поставить точку и рассчитать доставку.';
+    if(!lookupQuery && !point) mapInfo.textContent = 'Укажите адрес или отметьте точку на Яндекс Карте.';
     const source = el('a','Адресные данные © OpenStreetMap','shop-muted');
     source.href = 'https://www.openstreetmap.org/copyright';
     source.target = '_blank';
@@ -850,39 +896,13 @@ function openCheckout(item, title) {
     address.addEventListener('input', () => {
       if (isAddingAddressDetails()) return;
       instance.geoObjects.remove(pin);
-      mapInfo.textContent = 'Нажмите Enter для поиска адреса или отметьте точку на карте.';
+      mapInfo.textContent = 'Перейдите к следующему полю, чтобы применить адрес, или отметьте точку на карте.';
     });
-    async function findAddress(query) {
-      if (!query.trim()) return;
-      const revision = ++addressRevision;
-      resetDeliveryPoint();
-      instance.geoObjects.remove(pin);
-      mapInfo.textContent = 'Ищем адрес…';
-      try {
-        const {match} = await api('address',{query});
-        if (revision !== addressRevision || !map.isConnected || !checkout.box.open) return;
-        if (!match) {
-          mapInfo.textContent = 'Точный адрес не найден. Уточните населённый пункт и номер дома или поставьте метку вручную.';
-          return;
-        }
-        const coords = [match.lat,match.lon];
-        showPin(coords,'islands#redDotIcon');
-        instance.setCenter(coords,16);
-        mapInfo.textContent = 'Найден адрес: '+match.address+'. При необходимости поправьте точку на карте.';
-        place(...coords);
-      } catch {
-        if (revision === addressRevision && map.isConnected && checkout.box.open) mapInfo.textContent = 'Поиск по адресу недоступен. Отметьте точку доставки на Яндекс Карте.';
-      }
-    }
-    const searchAddress = () => {
-      const query = address.value;
-      findAddress(query);
+    showAddressPoint = coords => {
+      showPin(coords,'islands#redDotIcon');
+      instance.setCenter(coords,16);
     };
-    address.addEventListener('keydown', event => {
-      if (event.key !== 'Enter' || event.isComposing || !address.value.trim()) return;
-      event.preventDefault();
-      searchAddress();
-    });
+    if (point) showAddressPoint([point.lat,point.lon]);
     const selectYandexPoint = coords => {
       showPin(coords,'islands#redDotIcon');
       selectMapPoint(...coords);
@@ -895,7 +915,7 @@ function openCheckout(item, title) {
     });
     if (config.suggest) {
       suggest = new ymaps.SuggestView(address,{boundedBy:[[57.68,27.98],[58.05,28.65]]});
-      suggest.events.add('select', event => findAddress(event.get('item').value));
+      suggest.events.add('select', event => applyAddress(event.get('item').value));
     }
   });
 
