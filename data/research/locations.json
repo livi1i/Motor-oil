@@ -15,7 +15,7 @@
       "id": "70000001043352451",
       "name": "Мотор",
       "type": "sto",
-      "type_label": "Шиномонтаж",
+      "type_label": "СТО",
       "city": "Псков",
       "address": "Инженерная улица, 102",
       "lat": 57.839824,
@@ -24,7 +24,7 @@
       "routeURL": "https://2gis.ru/pskov/directions/points/%7C28.355771%2C57.839824%3B70000001043352451",
       "source": {
         "address": "https://2gis.ru/pskov/firm/70000001043352451",
-        "classification": "explicit_user_assignment_confirmed_by_card_category",
+        "classification": "user_confirmed_sto_2026-12-09",
         "coordinates": "explicit_user_url",
         "evidence_file": "work/researcher/evidence/70000001043352451.json",
         "evidence_sha256": "6ad11cdab1fb4108fffe842361f65e58d63b56a5e8fde771602071d0e53f03bd",

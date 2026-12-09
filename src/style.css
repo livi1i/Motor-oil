@@ -1232,7 +1232,8 @@ footer > .wrap { max-width: 900px; }
   .oil-card-open { grid-template-rows: 145px 1fr; }
 }
 
-.service-addresses {
+.service-addresses,
+#services .service-tools {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(8px, 2vw, 16px);
@@ -2544,3 +2545,9 @@ body:has(.cookie-notice:not([hidden])) .back-to-top { visibility: hidden; }
   .verification-hero { grid-template-columns: minmax(0, 1fr); }
   .verification-oil-group { width: min(100%, 440px); justify-self: center; padding-block: 8px; }
 }
+
+#services .service-wheel-control { width: min(100%, 220px); gap: 5px; }
+#services .service-wheel-control .category-menu-trigger { min-height: 42px; }
+
+#services .service-search { min-width: 0; max-width: none; }
+#services .service-reset { justify-self: start; max-width: 100%; white-space: normal; }
