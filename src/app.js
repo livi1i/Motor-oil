@@ -1,8 +1,45 @@
-import { updateDirectionPhone } from './shop.js?v=engineering-sto-1';
+import { updateDirectionPhone } from './shop.js?v=clean-routes-1';
 import { mountWashCatalogue } from './wash-catalogue.js';
 import { mountCategoryMenu } from './category-menu.js';
 import { bindVkInquiry } from './vk-inquiry.js';
 import { serviceWorkDetails } from './service-work-details.js';
+const mainBase = new URL('./', document.baseURI);
+const base = document.querySelector('base') || document.createElement('base');
+base.href = mainBase.href;
+if (!base.isConnected) document.head.prepend(base);
+const mainRoutes = {
+  '': {direction:'oils', target:'directions'},
+  'avtotovary/': {direction:'oils', target:'oil-catalogue'},
+  'sto/': {direction:'sto', target:'services'},
+  'avtomoyka/': {direction:'wash', target:'wash-prices'},
+  'otzyvy/': {target:'reviews'},
+  'adresa/': {target:'locations'},
+};
+const directionPaths = {oils:'avtotovary/', sto:'sto/', wash:'avtomoyka/'};
+const legacySections = {
+  '#top':'directions', '#directions':'directions', '#oil-catalogue':'oil-catalogue',
+  '#services':'services', '#wash-prices':'wash-prices', '#reviews':'reviews', '#locations':'locations',
+};
+function routeForUrl(url) {
+  if (url.origin !== mainBase.origin || !url.pathname.startsWith(mainBase.pathname)) return null;
+  const path=url.pathname.slice(mainBase.pathname.length).replace(/index\.html$/, '');
+  if (!Object.hasOwn(mainRoutes,path)) return null;
+  return {path,...mainRoutes[path]};
+}
+function showRoute(route,focus=false) {
+  if (route.direction) chooseDirection(route.direction,focus);
+  if (route.target==='oil-catalogue') loadOilCatalogue();
+  requestAnimationFrame(()=>document.getElementById(route.target)?.scrollIntoView());
+}
+function openRoute(path,target,focus=false) {
+  const route=mainRoutes[path];
+  if (!route) return;
+  const next={target:target||route.target,direction:route.direction||active};
+  const url=new URL(path,mainBase);
+  if (url.pathname !== location.pathname || location.hash) history.pushState(next,'',url);
+  else history.replaceState(next,'',url);
+  showRoute(next,focus);
+}
 const tabs=[...document.querySelectorAll('[data-direction]')],video=document.querySelector('#direction-video'),toggle=document.querySelector('#video-toggle');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const panels={oils:{title:'Магазин автотоваров<br>в Пскове',description:'Масла, фильтры, автохимия и другие автотовары. Выберите нужное в каталоге и напишите нам,\nчтобы уточнить наличие.',action:'Найти магазин',file:'oils-nov09',alt:'Видео о моторном масле'},sto:{title:'СТО<br>в Пскове',description:'Ремонт автомобиля в «Моторе». Выберите удобный адрес СТО и уточните работы, которые нужны вашей машине.',action:'Найти СТО',file:'service-nov09',alt:'Видео об обслуживании автомобиля'},wash:{title:'Автомойка<br>в Пскове',description:'Мойка кузова, уборка салона и уход за автомобилем на Инженерной улице. Выберите класс авто, чтобы посмотреть услуги и цены.',action:'Найти автомойку',file:'wash-nov09',alt:'Автомобиль на автомойке'}};
@@ -144,8 +181,8 @@ function replayStageIntro(){
   void heroWrap.offsetWidth;
   heroWrap.classList.add('entering');
 }
-function chooseDirection(key,focus=false){if(!panels[key])return;const directionChanged=key!==active;active=key;updateDirectionPhone(key);syncServicesVisibility();updateHeaderHours();const data=panels[key];tabs.forEach(tab=>{const chosen=tab.dataset.direction===key;tab.classList.toggle('active',chosen);tab.setAttribute('aria-selected',chosen);if(chosen)tab.setAttribute('aria-current','true');else tab.removeAttribute('aria-current');tab.tabIndex=chosen?0:-1;if(chosen&&focus)tab.focus();});document.querySelector('#direction-panel').setAttribute('aria-labelledby','tab-'+key);document.querySelector('#hero-title').innerHTML=data.title;document.querySelector('#description').textContent=data.description;document.querySelector('#direction-action').textContent=key==='sto'?'Услуги и цены':key==='oils'?'Каталог автотоваров':'Услуги и цены';document.querySelector('#direction-action').href=key==='sto'?'#services':key==='oils'?'#oil-catalogue':'#wash-prices';if(directionChanged){changeVideo(data);replayStageIntro();}}
-tabs.forEach((tab,index)=>{tab.addEventListener('click',()=>{if(active!==tab.dataset.direction)chooseDirection(tab.dataset.direction);returnToDirection();});tab.addEventListener('keydown',event=>{let next;if(event.key==='ArrowRight')next=(index+1)%tabs.length;if(event.key==='ArrowLeft')next=(index-1+tabs.length)%tabs.length;if(event.key==='Home')next=0;if(event.key==='End')next=tabs.length-1;if(next!==undefined){event.preventDefault();chooseDirection(tabs[next].dataset.direction,true);returnToDirection();}});});
+function chooseDirection(key,focus=false){if(!panels[key])return;const directionChanged=key!==active;active=key;updateDirectionPhone(key);syncServicesVisibility();updateHeaderHours();const data=panels[key];tabs.forEach(tab=>{const chosen=tab.dataset.direction===key;tab.classList.toggle('active',chosen);tab.setAttribute('aria-selected',chosen);if(chosen)tab.setAttribute('aria-current','true');else tab.removeAttribute('aria-current');tab.tabIndex=chosen?0:-1;if(chosen&&focus)tab.focus();});document.querySelector('#direction-panel').setAttribute('aria-labelledby','tab-'+key);document.querySelector('#hero-title').innerHTML=data.title;document.querySelector('#description').textContent=data.description;document.querySelector('#direction-action').textContent=key==='sto'?'Услуги и цены':key==='oils'?'Каталог автотоваров':'Услуги и цены';document.querySelector('#direction-action').href=new URL(directionPaths[key],mainBase);if(directionChanged){changeVideo(data);replayStageIntro();}}
+tabs.forEach((tab,index)=>{tab.addEventListener('click',()=>{openRoute(directionPaths[tab.dataset.direction],'directions');});tab.addEventListener('keydown',event=>{let next;if(event.key==='ArrowRight')next=(index+1)%tabs.length;if(event.key==='ArrowLeft')next=(index-1+tabs.length)%tabs.length;if(event.key==='Home')next=0;if(event.key==='End')next=tabs.length-1;if(next!==undefined){event.preventDefault();openRoute(directionPaths[tabs[next].dataset.direction],'directions',true);}});});
 const htmlEscape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function renderList(){const target=document.querySelector('#location-list');target.replaceChildren();locations.filter(loc=>filter==='all'||loc.type===filter).forEach(loc=>{const entry=document.createElement('article');entry.className='location-entry';entry.dataset.id=loc.id;const button=document.createElement('button');button.type='button';button.className='location-focus';button.innerHTML='<span class="location-type">'+htmlEscape(loc.type_label)+'</span><span class="location-address">'+htmlEscape(loc.address)+'</span>';button.setAttribute('aria-label','Показать на карте: '+loc.type_label+', '+loc.address);button.addEventListener('click',()=>focusLocation(loc));const link=document.createElement('a');link.className='location-link';link.href=loc.cardURL;link.target='_blank';link.rel='noopener noreferrer';link.setAttribute('aria-label','Открыть в 2ГИС: '+loc.type_label+', '+loc.address);link.textContent='↗';entry.append(button,link);target.append(entry);});}
 let selectedLocation=null;
@@ -214,16 +251,16 @@ loadLocations();
 
 // STO-only catalogue. All names and prices are generated directly from the accepted services.json.
 const directionNav = {
- oils:['Каталог автотоваров','#oil-catalogue'],
- sto:['Услуги и цены','#services'],
- wash:['Услуги и цены автомойки','#wash-prices'],
+ oils:['Каталог автотоваров','avtotovary/'],
+ sto:['Услуги и цены','sto/'],
+ wash:['Услуги и цены автомойки','avtomoyka/'],
 };
 const directionNavLink=document.querySelector('.header .oils-nav');
 const faqPanels=document.querySelectorAll('[data-faq-direction]');
 function syncServicesVisibility(){
  const [label, href]=directionNav[active];
  directionNavLink.textContent=label;
- directionNavLink.href=href;
+ directionNavLink.href=new URL(href,mainBase);
  for(const panel of faqPanels)panel.hidden=panel.dataset.faqDirection!==active;
 document.querySelector('#oil-catalogue').hidden=active!=='oils';const selected=active==='sto';document.querySelector('#services').hidden=!selected;document.querySelector('#wash-prices').hidden=active!=='wash';if(active==='wash')mountWashCatalogue();}
 const serviceImagePaths={"sto-fuel-01":"./assets/images/services-unique/sto-fuel-01.jpg","sto-fuel-02":"./assets/images/services-unique/sto-fuel-02.jpg","sto-fuel-03":"./assets/images/services-unique/sto-fuel-03.jpg","sto-fuel-04":"./assets/images/services-unique/sto-fuel-04.jpg","sto-fuel-05":"./assets/images/services-unique/sto-fuel-05.jpg","sto-fuel-06":"./assets/images/services-unique/sto-fuel-06.jpg","sto-engine-01":"./assets/images/services-unique/sto-engine-01.jpg","sto-engine-02":"./assets/images/services-unique/sto-engine-02.jpg","sto-engine-03":"./assets/images/services-unique/sto-engine-03.jpg","sto-engine-04":"./assets/images/services-unique/sto-engine-04.jpg","sto-engine-05":"./assets/images/services-unique/sto-engine-05.jpg","sto-engine-06":"./assets/images/services-unique/sto-engine-06.jpg","sto-engine-07":"./assets/images/services-unique/sto-engine-07.jpg","sto-engine-08":"./assets/images/services-unique/sto-engine-08.jpg","sto-engine-09":"./assets/images/services-unique/sto-engine-09.jpg","sto-engine-10":"./assets/images/services-unique/sto-engine-10.jpg","sto-engine-11":"./assets/images/services-unique/sto-engine-11.jpg","sto-engine-12":"./assets/images/services-unique/sto-engine-12.jpg","sto-engine-13":"./assets/images/services-unique/sto-engine-13.jpg","sto-engine-14":"./assets/images/services-unique/sto-engine-14.jpg","sto-engine-15":"./assets/images/services-unique/sto-engine-15.jpg","sto-engine-16":"./assets/images/services-unique/sto-engine-16.jpg","sto-steering-01":"./assets/images/services-unique/sto-steering-01.jpg","sto-steering-02":"./assets/images/services-unique/sto-steering-02.jpg","sto-steering-03":"./assets/images/services-unique/sto-steering-03.jpg","sto-steering-04":"./assets/images/services-realism/sto-steering-04.jpg","sto-steering-05":"./assets/images/services-unique/sto-steering-05.jpg","sto-cooling-01":"./assets/images/services-unique/sto-cooling-01.jpg","sto-cooling-02":"./assets/images/services-unique/sto-cooling-02-gloves-v2.jpg","sto-cooling-03":"./assets/images/services-unique/sto-cooling-03.jpg","sto-cooling-04":"./assets/images/services-unique/sto-cooling-04.jpg","sto-cooling-05":"./assets/images/services-unique/sto-cooling-05.jpg","sto-cooling-06":"./assets/images/services-realism/sto-cooling-06-no-faces.jpg","sto-suspension-01":"./assets/images/services-realism/sto-suspension-01-no-faces.jpg","sto-suspension-02":"./assets/images/services-realism/sto-suspension-02.jpg","sto-suspension-03":"./assets/images/services-unique/sto-suspension-03.jpg","sto-suspension-04":"./assets/images/services-unique/sto-suspension-04.jpg","sto-suspension-05":"./assets/images/services-unique/sto-suspension-05.jpg","sto-suspension-06":"./assets/images/services-unique/sto-suspension-06.jpg","sto-suspension-07":"./assets/images/services-unique/sto-suspension-07.jpg","sto-suspension-08":"./assets/images/services-realism/sto-suspension-08.jpg","sto-suspension-09":"./assets/images/services-unique/sto-suspension-09.jpg","sto-suspension-10":"./assets/images/services-unique/sto-suspension-10.jpg","sto-suspension-11":"./assets/images/services-unique/sto-suspension-11.jpg","sto-suspension-12":"./assets/images/services-unique/sto-suspension-12.jpg","sto-suspension-13":"./assets/images/services-unique/sto-suspension-13-gloves-v2.jpg","sto-suspension-14":"./assets/images/services-unique/sto-suspension-14.jpg","sto-suspension-15":"./assets/images/services-unique/sto-suspension-15.jpg","sto-suspension-16":"./assets/images/services-unique/sto-suspension-16.jpg","sto-suspension-17":"./assets/images/services-unique/sto-suspension-17.jpg","sto-suspension-18":"./assets/images/services-unique/sto-suspension-18.jpg","sto-suspension-19":"./assets/images/services-unique/sto-suspension-19.jpg","sto-suspension-20":"./assets/images/services-unique/sto-suspension-20.jpg","sto-suspension-21":"./assets/images/services-unique/sto-suspension-21.jpg","sto-suspension-22":"./assets/images/services-unique/sto-suspension-22.jpg","sto-suspension-23":"./assets/images/services-unique/sto-suspension-23.jpg","sto-suspension-24":"./assets/images/services-unique/sto-suspension-24.jpg","sto-diagnostics-01":"./assets/images/services-realism/sto-diagnostics-01.jpg","sto-diagnostics-02":"./assets/images/services-realism/sto-diagnostics-02-no-faces.jpg","sto-diagnostics-03":"./assets/images/services-unique/sto-diagnostics-03.jpg","sto-maintenance-01":"./assets/images/services-realism/sto-maintenance-01.jpg","sto-maintenance-02":"./assets/images/services-unique/sto-maintenance-02.jpg","sto-maintenance-03":"./assets/images/services-unique/sto-maintenance-03.jpg","sto-maintenance-04":"./assets/images/services-realism/sto-maintenance-04.jpg","sto-maintenance-05":"./assets/images/services-realism/sto-maintenance-05-no-faces.jpg","sto-maintenance-06":"./assets/images/services-unique/sto-maintenance-06.jpg","sto-maintenance-07":"./assets/images/services-unique/sto-maintenance-07.jpg","sto-maintenance-08":"./assets/images/services-unique/sto-maintenance-08.jpg","sto-maintenance-09":"./assets/images/services-realism/sto-maintenance-09.jpg","sto-maintenance-10":"./assets/images/services-unique/sto-maintenance-10.jpg","sto-maintenance-11":"./assets/images/services-realism/sto-maintenance-11-branded-hands-v2.jpg","sto-maintenance-12":"./assets/images/services-unique/sto-maintenance-12.jpg","sto-maintenance-13":"./assets/images/services-unique/sto-maintenance-13.jpg","sto-fluids-01":"./assets/images/services-realism/sto-fluids-01.jpg","sto-fluids-02":"./assets/images/services-realism/sto-fluids-02.jpg","sto-fluids-03":"./assets/images/services-realism/sto-fluids-03.jpg","sto-fluids-04":"./assets/images/services-realism/sto-fluids-04.jpg","group-tyres":"./assets/images/services-realism/group-tyres.jpg","group-lights":"./assets/images/services-unique/group-lights.jpg","group-heater":"./assets/images/services-realism/group-heater.jpg","group-fuel":"./assets/images/services-unique/group-fuel.jpg","group-engine":"./assets/images/services-unique/group-engine.jpg","group-ac":"./assets/images/services-realism/group-ac.jpg","group-transmission":"./assets/images/services-realism/group-transmission.jpg","group-steering":"./assets/images/services-unique/group-steering.jpg","group-cooling":"./assets/images/services-unique/group-cooling.jpg","group-alignment":"./assets/images/services-unique/group-alignment.jpg","group-suspension":"./assets/images/services-realism/group-suspension.jpg","group-diagnostics":"./assets/images/services-realism/group-diagnostics.jpg","group-maintenance":"./assets/images/services-unique/group-maintenance.jpg","group-fluids":"./assets/images/services-realism/group-fluids.jpg"};
@@ -420,6 +457,8 @@ searchServices();
 const serviceDialog=document.querySelector('#service-dialog');
 const serviceRequestText=document.querySelector('#service-request-text');
 const serviceRequestName=document.querySelector('#service-inquiry-name');
+const serviceDialogCall=document.querySelector('#service-dialog-call');
+const serviceDialogPhone=document.querySelector('#service-dialog-phone');
 const resetServiceInquiry=bindVkInquiry({
   text:serviceRequestText,
   status:document.querySelector('#service-request-status'),
@@ -433,16 +472,15 @@ function openServiceInquiry(name,wheel=''){
   serviceRequestName.textContent=work;
   serviceRequestText.value='Здравствуйте! Интересует работа «'+work+'» в СТО по адресу '+address+'. Подскажите стоимость и условия записи.';
   document.querySelector('#service-dialog-branch').textContent=serviceAddress.querySelector('.service-address-kind').textContent+' · '+address;
-  document.querySelector('#service-dialog-call').href=phoneHref(servicePhones[serviceAddress.dataset.serviceAddress][0]);
+  const phone=servicePhones[serviceAddress.dataset.serviceAddress][0];
+  serviceDialogCall.href=phoneHref(phone);
+  serviceDialogPhone.textContent=phone;
   resetServiceInquiry();
   serviceDialog.showModal();
 }
 
 document.querySelector('#sto-locations-action').addEventListener('click',()=>setFilter('sto'));
-if(location.hash==='#wash-prices'){chooseDirection('wash');requestAnimationFrame(()=>document.querySelector('#wash-prices').scrollIntoView());}
-if(location.hash==='#services'){chooseDirection('sto');requestAnimationFrame(()=>document.querySelector('#services').scrollIntoView());}
 
-function returnToDirection(){document.querySelector('#directions').scrollIntoView({behavior:reduced.matches?'auto':'smooth',block:'start'});}
 
 if(!reduced.matches&&typeof IntersectionObserver==='function'){
   const introObserver=new IntersectionObserver((entries,observer)=>{
@@ -463,7 +501,7 @@ let catalogueObserver;
 let catalogueReady;
 function loadOilCatalogue(){
   catalogueObserver?.disconnect();
-  catalogueReady??=import('./catalogue.js?v=sto-fluids-1')
+  catalogueReady??=import('./catalogue.js?v=clean-routes-1')
     .then(({mountOilCatalogue})=>mountOilCatalogue({openShops:()=>setFilter('oils')}))
     .catch(()=>{
       document.querySelector('#oil-grid').replaceChildren();
@@ -476,10 +514,7 @@ directionNavLink.addEventListener('click',()=>{
 });
 oilCatalogue.addEventListener('focusin',loadOilCatalogue,{once:true});
 oilCatalogue.addEventListener('pointerdown',loadOilCatalogue,{once:true});
-if(location.hash==='#oil-catalogue'){
-  loadOilCatalogue();
-  requestAnimationFrame(()=>oilCatalogue.scrollIntoView());
-}else if(typeof IntersectionObserver==='function'){
+if(typeof IntersectionObserver==='function'){
   catalogueObserver=new IntersectionObserver(entries=>{
     if(entries.some(entry=>entry.isIntersecting))loadOilCatalogue();
   },{rootMargin:'0px 0px -96px 0px'});
@@ -535,3 +570,23 @@ if(!reduced.matches&&'IntersectionObserver' in window){
 // Run decorative section lighting only while the section is visible.
 const backdropObserver=new IntersectionObserver(entries=>{for(const entry of entries)entry.target.classList.toggle('backdrop-visible',entry.isIntersecting);},{rootMargin:'80px'});
 document.querySelectorAll('.services,.oil-catalogue').forEach(section=>backdropObserver.observe(section));
+
+function restoreRoute(state) {
+  const route=routeForUrl(new URL(location.href));
+  if(!route)return;
+  const legacyTarget=legacySections[location.hash];
+  const legacyRoute=legacyTarget&&Object.values(mainRoutes).find(item=>item.target===legacyTarget);
+  showRoute(state?.target?state:legacyRoute||route);
+}
+document.addEventListener('click',event=>{
+  const link=event.target.closest('a[href]');
+  if(!link||link.target||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+  const url=new URL(link.href);
+  const route=routeForUrl(url);
+  if(!route||url.hash)return;
+  event.preventDefault();
+  link.closest('dialog[open]')?.close();
+  openRoute(route.path);
+});
+window.addEventListener('popstate',event=>restoreRoute(event.state));
+if(location.hash||routeForUrl(new URL(location.href))?.path)restoreRoute(history.state);

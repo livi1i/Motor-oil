@@ -1965,6 +1965,7 @@ footer .legal span { margin-top: 0; }
   min-height: 44px; border-radius: 24px;
 }
 .service-dialog .service-dialog-actions #service-dialog-call {
+  gap: 8px;
   background: var(--catalogue-action-red);
   border-color: var(--catalogue-action-border);
   color: #fff;
@@ -1980,9 +1981,18 @@ footer .legal span { margin-top: 0; }
   .service-dialog .service-dialog-actions > :is(a, button) { width: 100%; }
 }
 
-#oil-request .oil-request-submit-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+#oil-request .oil-request-submit-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 #oil-order-delivery[hidden] { display: none; }
-#oil-request .oil-request-submit-actions .btn { justify-content: center; }
+#oil-request .oil-request-submit-actions .btn {
+  justify-content: center;
+  min-height: 44px;
+  max-width: 100%;
+  border: 1px solid var(--catalogue-action-border);
+}
+#oil-request .oil-request-submit-actions .btn:focus-visible {
+  outline: 2px solid var(--brand-red);
+  outline-offset: 3px;
+}
 .service-work-card:has(.service-inquiry:focus-visible) { outline: 2px solid #ff6269; outline-offset: -2px; }
 .service-work-card .service-inquiry:is(:hover, :active) { transform: none; }
 .service-work-card .service-inquiry::after { content: ''; position: absolute; inset: 0; z-index: 1; cursor: pointer; }
@@ -2173,8 +2183,8 @@ body:has(.cookie-notice:not([hidden])) .back-to-top { visibility: hidden; }
   .verification-steps { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 450px) {
-  .header nav:has(a[href="./verification.html"]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .header nav:has(a[href="./verification.html"]) a { min-width: 0; white-space: normal; text-align: center; }
+  .header nav:has(a[href="./proverka/"]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .header nav:has(a[href="./proverka/"]) a { min-width: 0; white-space: normal; text-align: center; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .verification-hero > * { animation: verification-enter .45s ease-out both; }
@@ -2551,3 +2561,18 @@ body:has(.cookie-notice:not([hidden])) .back-to-top { visibility: hidden; }
 
 #services .service-search { min-width: 0; max-width: none; }
 #services .service-reset { justify-self: start; max-width: 100%; white-space: normal; }
+
+.oil-card-bottom .shop-product-action > .shop-primary {
+  flex: 0 0 auto;
+  width: min(100%, 160px);
+  height: 44px;
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding-block: 0;
+  white-space: normal;
+}
+
+.oil-card-bottom .shop-product-action:has(> .shop-primary) {
+  justify-self: stretch;
+  width: 100%;
+}

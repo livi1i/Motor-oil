@@ -213,7 +213,7 @@ function mountCookieNotice() {
   title.id = 'cookie-notice-title';
   const info = el('p','Необходимые cookie помогают сохранять вход. С вашего согласия мы также считаем посещения сайта.');
   const policy = el('a','Политика конфиденциальности');
-  policy.href = './privacy.html';
+  policy.href = './politika/';
   const controls = el('div','', 'cookie-notice-actions');
   const footer = document.querySelector('footer .legal');
   const settings = button('Настройки cookie', () => {
@@ -289,7 +289,7 @@ function auth(mode, done) {
     check.required = true;
     row.append(check, el('span', 'Согласен на обработку персональных данных'));
     const documents = el('div', '', 'shop-consent-documents');
-    for (const [url, title] of [['consent.html', 'Текст согласия'], ['privacy.html', 'Политика конфиденциальности']]) {
+    for (const [url, title] of [['soglasie/', 'Текст согласия'], ['politika/', 'Политика конфиденциальности']]) {
       const link = el('a', title);
       link.href = './' + url;
       link.target = '_blank';
@@ -684,7 +684,7 @@ function openCheckout(item, title) {
   const submit = el('button','Оформить заказ','shop-button shop-primary');
   submit.disabled = true;
   const terms = el('a','Условия продажи, доставки и возврата');
-  terms.href = './terms.html';
+  terms.href = './usloviya/';
   terms.target = '_blank';
   terms.rel = 'noopener';
   const documents = el('div','','shop-consent-documents');

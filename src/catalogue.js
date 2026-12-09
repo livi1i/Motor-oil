@@ -1,4 +1,4 @@
-import { catalogueAction, deliveryAvailable, deliveryStock, requestProductDelivery, trackProduct } from './shop.js?v=engineering-sto-1';
+import { catalogueAction, deliveryAvailable, deliveryStock, requestProductDelivery, trackProduct } from './shop.js?v=clean-routes-1';
 import { mountCategoryMenu } from './category-menu.js';
 import { bindVkInquiry } from './vk-inquiry.js';
 export const normalizeOil=value=>String(value??'').toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/\s+/g,' ').trim();
@@ -135,16 +135,7 @@ export async function mountOilCatalogue({openShops=()=>{}}={}){
  function render(enter=false){
   entranceObserver?.disconnect();
   delete grid.dataset.oilEntrance;
-  const selectedFilters=filters();
-  const found=filterOils(items,selectedFilters);
-  if(!selectedFilters.category){
-   const groupOrder=['Моторные масла','Трансмиссионные масла и жидкости'];
-   const rank=item=>{
-    const index=groupOrder.indexOf(catalogGroup(item));
-    return index===-1?groupOrder.length:index;
-   };
-   found.sort((a,b)=>rank(a)-rank(b));
-  }
+  const found=filterOils(items,filters());
   grid.replaceChildren();
   for(const [index,item] of found.slice(0,shown).entries()){
    const article=el('article','oil-card');
@@ -193,9 +184,11 @@ export async function mountOilCatalogue({openShops=()=>{}}={}){
    if(matches.length===1 && !matched.has(matches[0].id))matched.set(matches[0].id,oil.id);
  }
  const duplicates=new Set(matched.values());
+ const categoryOrder=new Map([['Моторные масла',0],['Трансмиссионные масла и жидкости',1]]);
+ const deliveryPhotoRank=item=>Number(!deliveryAvailable(item,entries))*2+Number(!item.image?.path);
+ const categoryRank=item=>categoryOrder.get(catalogGroup(item))??categoryOrder.size;
  items=[...legacy.filter(item=>!duplicates.has(item.id)),...inventory]
-   .sort((a,b)=>Number(deliveryAvailable(b,entries))-Number(deliveryAvailable(a,entries))
-   || Number(Boolean(b.image?.path))-Number(Boolean(a.image?.path)));
+   .sort((a,b)=>deliveryPhotoRank(a)-deliveryPhotoRank(b)||categoryRank(a)-categoryRank(b));
  for(const name of [...new Set(items.map(catalogGroup))].sort((a,b)=>a.localeCompare(b,'ru'))){
    const option=el('option','',name);option.value=name;category.append(option);
  }if(items.length){syncCategoryMenu=mountCategoryMenu(category,'product-category-label');syncCategoryFilters();render(true);}else{grid.replaceChildren();result.textContent='В каталоге пока нет товаров.';}
