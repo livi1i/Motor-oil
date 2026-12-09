@@ -12,7 +12,9 @@ const mainRoutes = {
   'avtotovary/': {direction:'oils', target:'oil-catalogue'},
   'sto/': {direction:'sto', target:'services'},
   'avtomoyka/': {direction:'wash', target:'wash-prices'},
+  'reviews/': {target:'reviews'},
   'otzyvy/': {target:'reviews'},
+  'contacts/': {target:'locations'},
   'adresa/': {target:'locations'},
 };
 const directionPaths = {oils:'avtotovary/', sto:'sto/', wash:'avtomoyka/'};
@@ -479,7 +481,9 @@ function openServiceInquiry(name,wheel=''){
   serviceDialog.showModal();
 }
 
-document.querySelector('#sto-locations-action').addEventListener('click',()=>setFilter('sto'));
+for(const link of document.querySelectorAll('[data-location-direction]')){
+ link.addEventListener('click',()=>setFilter(link.dataset.locationDirection));
+}
 
 
 if(!reduced.matches&&typeof IntersectionObserver==='function'){
@@ -501,7 +505,7 @@ let catalogueObserver;
 let catalogueReady;
 function loadOilCatalogue(){
   catalogueObserver?.disconnect();
-  catalogueReady??=import('./catalogue.js?v=clean-routes-1')
+  catalogueReady??=import('./catalogue.js?v=location-actions-1')
     .then(({mountOilCatalogue})=>mountOilCatalogue({openShops:()=>setFilter('oils')}))
     .catch(()=>{
       document.querySelector('#oil-grid').replaceChildren();

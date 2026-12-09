@@ -1,7 +1,7 @@
 import http.server, pathlib, urllib.parse, mimetypes, os
 import shop_api
 ROOT=pathlib.Path(__file__).resolve().parent
-CLEAN_ROUTES = frozenset(("avtotovary", "sto", "avtomoyka", "otzyvy", "adresa", "onas", "rekvizity", "proverka", "politika", "usloviya", "soglasie"))
+CLEAN_ROUTES = frozenset(("avtotovary", "sto", "avtomoyka", "otzyvy", "adresa", "onas", "rekvizity", "proverka", "politika", "usloviya", "soglasie", "reviews", "contacts", "about", "verification", "faq"))
 CLEAN_PAGES = {route + "/index.html" for route in CLEAN_ROUTES}
 class Handler(http.server.BaseHTTPRequestHandler):
  def do_HEAD(self):self.serve(False)

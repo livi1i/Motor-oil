@@ -166,7 +166,7 @@ export async function mountOilCatalogue({openShops=()=>{}}={}){
   chat:document.querySelector('#oil-request-vk'),
  });
  document.querySelector('#oil-request').addEventListener('submit',event=>{event.preventDefault();requestText.value=oilRequest(selected,{car:document.querySelector('#oil-car').value,year:document.querySelector('#oil-year').value,engine:document.querySelector('#oil-engine').value,question:document.querySelector('#oil-question').value});document.querySelector('#oil-request-result').hidden=false;resetVkInquiry();});
- for(const id of ['#oil-shop-link','#oil-request-shop'])document.querySelector(id).addEventListener('click',()=>{openShops();if(dialog.open)dialog.close();});
+ document.querySelector('#oil-request-shop').addEventListener('click',()=>{openShops();if(dialog.open)dialog.close();});
  const feeds=await Promise.all(['oils-catalogue','inventory-catalogue'].map(async name=>{
    const response=await fetch('./public/data/'+name+'.json');
    if(!response.ok)throw Error('catalogue');

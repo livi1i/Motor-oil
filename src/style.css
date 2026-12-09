@@ -2183,8 +2183,8 @@ body:has(.cookie-notice:not([hidden])) .back-to-top { visibility: hidden; }
   .verification-steps { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 450px) {
-  .header nav:has(a[href="./proverka/"]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .header nav:has(a[href="./proverka/"]) a { min-width: 0; white-space: normal; text-align: center; }
+  .header nav:has(a[href="./verification/"]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .header nav:has(a[href="./verification/"]) a { min-width: 0; white-space: normal; text-align: center; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .verification-hero > * { animation: verification-enter .45s ease-out both; }
@@ -2576,3 +2576,10 @@ body:has(.cookie-notice:not([hidden])) .back-to-top { visibility: hidden; }
   justify-self: stretch;
   width: 100%;
 }
+
+.faq-page { padding-block: clamp(24px, 5vw, 72px); }
+.faq-page-section { margin-top: 32px; }
+.faq-page-section h2 { margin: 0 0 14px; font-size: clamp(24px, 3vw, 38px); }
+
+.wash-location-action { justify-content: flex-end; }
+.wash-location-action > .btn { margin-top: 0; }
