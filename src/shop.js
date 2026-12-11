@@ -237,7 +237,7 @@ document.addEventListener('click', event => {
   if (event.target instanceof Element && event.target.closest('button, a')) track('action');
 });
 
-function auth(mode, done) {
+function auth(mode, done, orderId) {
   heading(account, mode === 'register' ? 'Регистрация' : 'Вход в личный кабинет');
   const layout = el('div', '', 'shop-auth');
   layout.dataset.mode = mode;
@@ -298,8 +298,10 @@ function auth(mode, done) {
     ? 'Создайте аккаунт, чтобы оформить доставку, отслеживать статус заказа и видеть историю покупок.'
     : 'Войдите, чтобы отслеживать заказы и просматривать историю покупок.';
   if (done) column.append(el('p','Для заказа доставки создайте аккаунт или войдите в существующий.','shop-auth-notice'));
-  column.append(el('p',guidance,'shop-auth-guide'), form,
-    button(register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт', () => auth(register ? 'login' : 'register', done)));
+  column.append(el('p', orderId ? 'Войдите в кабинет владельца, чтобы посмотреть заказ.' : guidance, 'shop-auth-guide'), form);
+  if (!orderId) {
+    column.append(button(register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт', () => auth(register ? 'login' : 'register', done)));
+  }
   portrait.append(mascot);
   layout.append(portrait, column);
   account.content.append(layout);
@@ -309,7 +311,7 @@ function auth(mode, done) {
     try {
       ({ user } = await api(mode, Object.fromEntries(new FormData(form))));
       if (done) { account.box.close(); done(); }
-      else dashboard();
+      else dashboard(orderId);
     } catch (error) {
       message.textContent = error.message;
     } finally { submit.disabled = false; }
@@ -317,7 +319,7 @@ function auth(mode, done) {
   login.focus();
 }
 
-async function openAccount(done) {
+async function openAccount(done, orderId) {
   heading(account, 'Личный кабинет');
   const message = status();
   account.content.append(message);
@@ -326,10 +328,15 @@ async function openAccount(done) {
   try {
     ({ user } = await api('me'));
     if (!account.box.open) return;
-    if (!user) auth(done ? 'register' : 'login', done);
+    if (!user) auth(done ? 'register' : 'login', done, orderId);
     else if (done) { account.box.close(); done(); }
-    else dashboard();
+    else dashboard(orderId);
   } catch (error) { message.textContent = error.message; }
+}
+
+const linkedOrder = new URLSearchParams(location.search).get('order');
+if (!pagesPreview && location.pathname === '/avtotovary/' && /^[A-F0-9]{12}$/.test(linkedOrder ?? '')) {
+  void openAccount(undefined, linkedOrder);
 }
 
 const orderOutcome = { 'Доставлен': 'delivered', 'Отклонён': 'declined', 'Подтверждён': 'confirmed' };
@@ -468,15 +475,15 @@ function chart(data, panel) {
   panel.append(metrics, el('h3','Посещения по дням'), graph);
 }
 
-function dashboard() {
+function dashboard(linkedOrderId) {
   const owner = user.role === 'owner';
   heading(account, owner ? 'Кабинет владельца' : 'Личный кабинет');
   const panel = el('div', '', 'shop-panel');
   const controls = el('div', '', 'shop-tabs');
   let loadId = 0;
-  let filter = 'attention';
-  let selectedId;
-  let detailOpen = false;
+  let filter = owner && linkedOrderId ? 'all' : 'attention';
+  let selectedId = owner ? linkedOrderId : undefined;
+  let detailOpen = Boolean(selectedId);
   let catalogueItems = [];
   let customerOrderState;
   const orderState = orders => JSON.stringify(orders.map(order => [order.id,order.status]));
@@ -565,7 +572,14 @@ function dashboard() {
       if (section === 'orders') {
         catalogueItems = items;
         if (!owner) customerOrderState = orderState(result.orders);
+        const missing = linkedOrderId && (!owner || !result.orders.some(order => order.id === linkedOrderId));
+        if (missing) detailOpen = false;
         renderOrders(result.orders);
+        if (missing) {
+          panel.prepend(el('p', owner ? 'Заказ по ссылке не найден.' : 'Заказ по ссылке доступен в кабинете владельца.', 'shop-muted'));
+        } else if (linkedOrderId && detailOpen) {
+          panel.querySelector('.shop-owner-detail h3')?.focus();
+        }
       } else {
         panel.append(el('p', 'За последние 7 дней', 'shop-muted'));
         chart(result, panel);

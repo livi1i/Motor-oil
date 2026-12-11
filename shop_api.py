@@ -15,8 +15,9 @@ import ssl
 import time
 from contextlib import closing, contextmanager
 from email.message import EmailMessage
+from html import escape
 from http.cookies import SimpleCookie
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 ROOT = pathlib.Path(__file__).resolve().parent
 DATA = ROOT / 'public' / 'data'
@@ -293,7 +294,8 @@ def notify_owner_of_order(order):
         message['From'] = sender
         message['To'] = recipient
         message['Subject'] = f"Мотор — новая заявка на доставку № {order['id']}"
-        message.set_content(
+        order_url = 'https://motor-pskov.ru/avtotovary/?' + urlencode({'order': order['id']})
+        summary = (
             f"Заказ № {order['id']}\n"
             f"Товар — {order['product']}\n"
             f"ФИО получателя — {order['name']}\n"
@@ -302,9 +304,16 @@ def notify_owner_of_order(order):
             f"Дата и время доставки — {when:%d.%m.%Y в %H:%M} МСК\n\n"
             f"Стоимость товара — {rubles(order['price'])}\n"
             f"Стоимость доставки — {rubles(order['delivery'])}\n"
-            f"Итого — {rubles(order['total'])}\n\n"
-            "Откройте личный кабинет владельца, чтобы посмотреть заказ:\n"
-            "https://motor-pskov.ru/avtotovary/\n"
+            f"Итого — {rubles(order['total'])}"
+        )
+        message.set_content(f'{summary}\n\nПосмотреть заказ: {order_url}\n')
+        summary_html = escape(summary).replace('\n', '<br>')
+        message.add_alternative(
+            '<html lang="ru"><body style="font:16px Arial,sans-serif;line-height:1.55">'
+            f'<p>{summary_html}</p>'
+            f'<p><a href="{escape(order_url)}" style="display:inline-block;background:#b51c2b;'
+            'color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">'
+            'Посмотреть заказ</a></p></body></html>', subtype='html'
         )
         with smtplib.SMTP_SSL('smtp.timeweb.ru', 465, timeout=5,
                               context=ssl.create_default_context()) as mail:
