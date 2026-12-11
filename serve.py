@@ -11,6 +11,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
  def do_POST(self):
   if self.path.startswith('/api/shop/'):shop_api.api(self)
   else:self.send_error(404)
+ def send_error(self, code, message=None, explain=None):
+  if code!=404 or self.command not in ('GET','HEAD'):
+   return super().send_error(code,message,explain)
+  page=(ROOT/'404.html').read_bytes()
+  self.send_response(404)
+  self.send_header('Content-Type','text/html; charset=utf-8')
+  self.send_header('Content-Length',str(len(page)))
+  self.send_header('Cache-Control','no-store')
+  self.end_headers()
+  if self.command=='GET': self.wfile.write(page)
  def serve(self,body):
   relative=urllib.parse.unquote(urllib.parse.urlsplit(self.path).path).lstrip('/') or 'index.html'
   if relative.rstrip('/') in CLEAN_ROUTES:relative=relative.rstrip('/')+'/index.html'

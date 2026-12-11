@@ -1,4 +1,5 @@
 import { mountCategoryMenu } from './category-menu.js';
+import { directionPhones, phoneHref } from './location-phones.js';
 const header = document.querySelector('.header-contact');
 const pagesPreview = location.hostname.endsWith('.github.io');
 const money = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
@@ -152,18 +153,6 @@ const checkout = dialog('shop-checkout-title');
 const storePhones = dialog('shop-store-phones-title');
 storePhones.box.classList.add('shop-phone-dialog');
 
-const directionPhones = {
-  oils: [
-    ['Леона Поземского, 9', '+7 (953) 243-90-09'],
-    ['Киселёва, 16', '+7 (953) 243-32-32']
-  ],
-  sto: [
-    ['СТО · Инженерная улица, 102', '+7 (953) 243-74-74'],
-    ['СТО · Советская улица, 21в', '+7 (953) 243-38-38']
-  ],
-  wash: [['Инженерная улица, 102', '+7 (921) 002-77-79']]
-};
-const phoneHref = number => 'tel:+' + number.replace(/\D/g, '');
 const headerPhone = header?.querySelector('.header-phone');
 let phoneDirection = 'oils';
 
@@ -354,7 +343,17 @@ function orderCatalogueItems() {
       if (!response.ok) throw new Error('Catalogue unavailable');
       return response.json();
     })
-    .then(data => data.items || [])
+     .then(async data => {
+      const [legacy, archivedPhotos] = await Promise.all([
+        fetch('./public/data/oils-catalogue.json')
+          .then(response => response.ok ? response.json() : {})
+          .catch(() => ({})),
+        fetch('./public/data/order-photo-archive.json')
+          .then(response => response.ok ? response.json() : {})
+          .catch(() => ({}))
+      ]);
+      return [...(data.items || []), ...(legacy.items || []), ...Object.entries(archivedPhotos).map(([id, image]) => ({id, image}))];
+    })
     .catch(() => { orderCatalogue = null; return []; });
   return orderCatalogue;
 }
@@ -962,20 +961,25 @@ export function requestProductDelivery(item, title) {
   else openAccount(() => openCheckout(item, title));
 }
 
+function cataloguePhoneButton() {
+  const phone = button('', () => showStorePhones());
+  phone.classList.add('shop-product-phone');
+  phone.setAttribute('aria-label', 'Позвонить в магазин');
+  phone.setAttribute('aria-haspopup', 'dialog');
+  phone.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2c0 9 7 16 16 16a2 2 0 0 0 2-2v-3l-5-2-2 2a12 12 0 0 1-6-6l2-2-2-5Z"/></svg>';
+  return phone;
+}
+
 export function catalogueAction(item, title, entries, inquire) {
   const actions = el('div', '', 'shop-product-action');
   if (deliveryAvailable(item, entries)) {
-    actions.append(button('Заказать доставку', () => requestProductDelivery(item, title), true));
+    actions.append(button('Заказать доставку', () => requestProductDelivery(item, title), true), cataloguePhoneButton());
   } else if (!(item.price_rub > 0)) {
     const inStock = entries[item.id] === true;
     const label = inStock ? 'Уточнить цену' : 'Уточнить наличие и цену';
     const question = inStock ? 'Подскажите, пожалуйста, цену этого товара.' : 'Подскажите, пожалуйста, есть ли этот товар в наличии и сколько он стоит.';
     actions.append(button(label, () => inquire(question)));
-    const phone = button('☎', () => showStorePhones());
-    phone.classList.add('shop-product-phone');
-    phone.setAttribute('aria-label', 'Позвонить в магазин');
-    phone.setAttribute('aria-haspopup', 'dialog');
-    actions.append(phone);
+    actions.append(cataloguePhoneButton());
   } else {
     actions.append(button('Уточнить наличие', () => inquire('Подскажите, пожалуйста, есть ли этот товар в наличии.')));
   }

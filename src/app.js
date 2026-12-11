@@ -1,4 +1,5 @@
-import { updateDirectionPhone } from './shop.js?v=clean-routes-1';
+import { updateDirectionPhone } from './shop.js?v=report-catalogue-2';
+import { locationPhone, phoneHref } from './location-phones.js';
 import { mountWashCatalogue } from './wash-catalogue.js';
 import { mountCategoryMenu } from './category-menu.js';
 import { bindVkInquiry } from './vk-inquiry.js';
@@ -186,7 +187,43 @@ function replayStageIntro(){
 function chooseDirection(key,focus=false){if(!panels[key])return;const directionChanged=key!==active;active=key;updateDirectionPhone(key);syncServicesVisibility();updateHeaderHours();const data=panels[key];tabs.forEach(tab=>{const chosen=tab.dataset.direction===key;tab.classList.toggle('active',chosen);tab.setAttribute('aria-selected',chosen);if(chosen)tab.setAttribute('aria-current','true');else tab.removeAttribute('aria-current');tab.tabIndex=chosen?0:-1;if(chosen&&focus)tab.focus();});document.querySelector('#direction-panel').setAttribute('aria-labelledby','tab-'+key);document.querySelector('#hero-title').innerHTML=data.title;document.querySelector('#description').textContent=data.description;document.querySelector('#direction-action').textContent=key==='sto'?'Услуги и цены':key==='oils'?'Каталог автотоваров':'Услуги и цены';document.querySelector('#direction-action').href=new URL(directionPaths[key],mainBase);if(directionChanged){changeVideo(data);replayStageIntro();}}
 tabs.forEach((tab,index)=>{tab.addEventListener('click',()=>{openRoute(directionPaths[tab.dataset.direction],'directions');});tab.addEventListener('keydown',event=>{let next;if(event.key==='ArrowRight')next=(index+1)%tabs.length;if(event.key==='ArrowLeft')next=(index-1+tabs.length)%tabs.length;if(event.key==='Home')next=0;if(event.key==='End')next=tabs.length-1;if(next!==undefined){event.preventDefault();openRoute(directionPaths[tabs[next].dataset.direction],'directions',true);}});});
 const htmlEscape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function renderList(){const target=document.querySelector('#location-list');target.replaceChildren();locations.filter(loc=>filter==='all'||loc.type===filter).forEach(loc=>{const entry=document.createElement('article');entry.className='location-entry';entry.dataset.id=loc.id;const button=document.createElement('button');button.type='button';button.className='location-focus';button.innerHTML='<span class="location-type">'+htmlEscape(loc.type_label)+'</span><span class="location-address">'+htmlEscape(loc.address)+'</span>';button.setAttribute('aria-label','Показать на карте: '+loc.type_label+', '+loc.address);button.addEventListener('click',()=>focusLocation(loc));const link=document.createElement('a');link.className='location-link';link.href=loc.cardURL;link.target='_blank';link.rel='noopener noreferrer';link.setAttribute('aria-label','Открыть в 2ГИС: '+loc.type_label+', '+loc.address);link.textContent='↗';entry.append(button,link);target.append(entry);});}
+function renderList() {
+ const target = document.querySelector('#location-list');
+ target.replaceChildren();
+ for (const loc of locations.filter(loc => filter === 'all' || loc.type === filter)) {
+  const entry = document.createElement('article');
+  entry.className = 'location-entry';
+  entry.dataset.id = loc.id;
+  const details = document.createElement('div');
+  details.className = 'location-details';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'location-focus';
+  button.innerHTML = '<span class="location-type">' + htmlEscape(loc.type_label) +
+    '</span><span class="location-address">' + htmlEscape(loc.address) + '</span>';
+  button.setAttribute('aria-label', 'Показать на карте: ' + loc.type_label + ', ' + loc.address);
+  button.addEventListener('click', () => focusLocation(loc));
+  details.append(button);
+  const number = locationPhone(loc);
+  if (number) {
+   const call = document.createElement('a');
+   call.className = 'location-phone';
+   call.href = phoneHref(number);
+   call.textContent = number;
+   call.setAttribute('aria-label', 'Позвонить: ' + loc.type_label + ', ' + loc.address + ', ' + number);
+   details.append(call);
+  }
+  const link = document.createElement('a');
+  link.className = 'location-link';
+  link.href = loc.cardURL;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.setAttribute('aria-label', 'Открыть в 2ГИС: ' + loc.type_label + ', ' + loc.address);
+  link.textContent = '↗';
+  entry.append(details, link);
+  target.append(entry);
+ }
+}
 let selectedLocation=null;
 async function focusLocation(loc){
  selectedLocation=loc;
@@ -278,7 +315,6 @@ function serviceIllustration(group,name,jobId=null){
 const serviceAddresses=[...document.querySelectorAll('[data-service-address]')];
 let serviceAddress=serviceAddresses[0];
 const serviceAddressText=()=>serviceAddress.querySelector('.service-address-name').textContent.trim();
-const phoneHref=number=>'tel:'+number.replace(/[^+\d]/g,'');
 const servicePhones={
  engineering:['+7 953 243-74-74'],
  sovetskaya:['+7 953 243-38-38'],
@@ -505,7 +541,7 @@ let catalogueObserver;
 let catalogueReady;
 function loadOilCatalogue(){
   catalogueObserver?.disconnect();
-  catalogueReady??=import('./catalogue.js?v=location-actions-1')
+  catalogueReady??=import('./catalogue.js?v=report-catalogue-2')
     .then(({mountOilCatalogue})=>mountOilCatalogue({openShops:()=>setFilter('oils')}))
     .catch(()=>{
       document.querySelector('#oil-grid').replaceChildren();

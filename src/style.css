@@ -2563,8 +2563,9 @@ body:has(.cookie-notice:not([hidden])) .back-to-top { visibility: hidden; }
 #services .service-reset { justify-self: start; max-width: 100%; white-space: normal; }
 
 .oil-card-bottom .shop-product-action > .shop-primary {
-  flex: 0 0 auto;
-  width: min(100%, 160px);
+  flex: 1 1 160px;
+  max-width: 160px;
+  min-width: 0;
   height: 44px;
   min-height: 44px;
   margin-inline-start: auto;
@@ -2583,3 +2584,52 @@ body:has(.cookie-notice:not([hidden])) .back-to-top { visibility: hidden; }
 
 .wash-location-action { justify-content: flex-end; }
 .wash-location-action > .btn { margin-top: 0; }
+
+.location-details {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 7px;
+}
+
+.location-phone { color: var(--ink); font-size: .875rem; white-space: nowrap; text-decoration: none; }
+
+.filter-vehicle-section {
+  margin: clamp(16px, 2vw, 26px) 0 1.15rem;
+  padding: clamp(14px, 2vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.filter-vehicle-section[hidden] { display: none; }
+.filter-vehicle-section p { margin: 0 0 14px; color: var(--muted); line-height: 1.55; }
+.filter-vehicle-section h3 { margin: 0 0 8px; font-size: .875rem; font-weight: 650; }
+.filter-vehicle-makes { display: flex; flex-wrap: wrap; gap: 7px; }
+.filter-vehicle-chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--surface-border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: .8125rem;
+  font-weight: 650;
+}
+.filter-vehicle-chip[aria-pressed="true"] { border-color: var(--action); background: var(--brand-red, var(--action)); }
+@media (hover: hover) {
+  .filter-vehicle-chip:hover { border-color: var(--action); }
+  .location-phone:hover { color: var(--action); }
+}
+
+.oil-card-bottom .shop-button.shop-product-phone {
+  justify-content: center;
+  background: #303030;
+  border-color: #555;
+}
+.oil-card-bottom .shop-button.shop-product-phone:is(:hover, :focus-visible) {
+  background: #424242;
+  border-color: #828282;
+}
+.shop-product-phone svg { width: 18px; height: 18px; }

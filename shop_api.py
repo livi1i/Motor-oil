@@ -9,9 +9,12 @@ import os
 import pathlib
 import re
 import secrets
+import smtplib
 import sqlite3
+import ssl
 import time
 from contextlib import closing, contextmanager
+from email.message import EmailMessage
 from http.cookies import SimpleCookie
 from urllib.parse import urlsplit
 
@@ -83,7 +86,11 @@ def provision():
 
 @functools.lru_cache(maxsize=1)
 def catalogue():
-    return {i['id']:i for i in json.loads((DATA/'inventory-catalogue.json').read_text(encoding='utf8'))['items']}
+    items = {}
+    for feed in ('inventory-catalogue.json', 'oils-catalogue.json'):
+        for item in json.loads((DATA / feed).read_text(encoding='utf8'))['items']:
+            items[item['id']] = item
+    return items
 
 @functools.lru_cache(maxsize=1)
 def zone():
@@ -269,8 +276,46 @@ def limit_attempts(db, actor, window, limit):
         raise RateLimited()
 
 
+ORDER_MAILBOX = 'motor.pskov@yandex.ru'
+
+def rubles(amount):
+    return f'{amount:,.2f}'.replace(',', ' ').replace('.', ',') + ' ₽'
+
+def notify_owner_of_order(order):
+    password = os.environ.get('MOTOR_ORDER_SMTP_PASSWORD')
+    sender = os.environ.get('MOTOR_ORDER_SMTP_SENDER')
+    if not password or not sender:
+        return
+    recipient = os.environ.get('MOTOR_ORDER_MAIL_RECIPIENT', ORDER_MAILBOX)
+    try:
+        when = dt.datetime.fromisoformat(order['when']).astimezone(MSK)
+        message = EmailMessage()
+        message['From'] = sender
+        message['To'] = recipient
+        message['Subject'] = f"Мотор — новая заявка на доставку № {order['id']}"
+        message.set_content(
+            f"Заказ № {order['id']}\n"
+            f"Товар — {order['product']}\n"
+            f"ФИО получателя — {order['name']}\n"
+            f"Телефон — {order['phone']}\n"
+            f"Адрес — {order['address']}\n"
+            f"Дата и время доставки — {when:%d.%m.%Y в %H:%M} МСК\n\n"
+            f"Стоимость товара — {rubles(order['price'])}\n"
+            f"Стоимость доставки — {rubles(order['delivery'])}\n"
+            f"Итого — {rubles(order['total'])}\n\n"
+            "Откройте личный кабинет владельца, чтобы посмотреть заказ:\n"
+            "https://motor-pskov.ru/avtotovary/\n"
+        )
+        with smtplib.SMTP_SSL('smtp.timeweb.ru', 465, timeout=5,
+                              context=ssl.create_default_context()) as mail:
+            mail.login(sender, password)
+            mail.send_message(message)
+    except (OSError, smtplib.SMTPException, ValueError) as error:
+        logging.warning('Order notification failed for %s (%s)', order['id'], type(error).__name__)
+
 def api(handler):
     cookies = []
+    new_orders = []
     code = 200
     try:
         path = urlsplit(handler.path).path
@@ -285,7 +330,7 @@ def api(handler):
         else:
             obj = {}
         with connect() as db:
-            payload = dispatch(handler,path,obj,db,cookies)
+            payload = dispatch(handler,path,obj,db,cookies,new_orders)
     except PermissionError:
         code,payload = 403,{'error':'Войдите в аккаунт, чтобы продолжить.'}
     except RateLimited:
@@ -311,9 +356,13 @@ def api(handler):
     for cookie in cookies:
         handler.send_header('Set-Cookie',cookie)
     handler.end_headers()
-    handler.wfile.write(raw)
+    try:
+        handler.wfile.write(raw)
+    finally:
+        if code == 200 and new_orders:
+            notify_owner_of_order(new_orders[0])
 
-def dispatch(handler,path,obj,db,cookies):
+def dispatch(handler,path,obj,db,cookies,new_orders):
     post = handler.command == 'POST'
     raw_token = cookie_value(handler,'motor_session')
     token = hashlib.sha256(raw_token.encode()).hexdigest()
@@ -407,7 +456,9 @@ def dispatch(handler,path,obj,db,cookies):
         oid = secrets.token_hex(6).upper()
         created = now.isoformat()
         db.execute('INSERT INTO orders VALUES(?,?,?,?,?)',(oid,user['id'],request_id,created,json.dumps(order,ensure_ascii=False)))
-        return dict(id=oid,created=created,**order)
+        result = dict(id=oid,created=created,**order)
+        new_orders.append(result)
+        return result
     if post and path=='/api/shop/repeat-order':
         if not user or user['role'] != 'customer':
             raise PermissionError()
