@@ -38,7 +38,8 @@ export function productDisplayName(item) {
       name = name.slice(0, start) + name.slice(start).replace(/^\s+(\S+)(?=\s)/, (match, token) => looksLikeCode(token) ? '' : match);
     }
   }
-  return name.replace(/\(\s*\)/g, '').replace(/\s+([.])/g, '$1').replace(/\s+\/(?!\s)/g, ' / ').replace(/\s+/g, ' ').replace(/^[\s.,;·]+|[\s,;·]+$/g, '').trim() || original;
+  const displayName = name.replace(/\(\s*\)/g, '').replace(/\s+([.])/g, '$1').replace(/\s+\/(?!\s)/g, ' / ').replace(/\s+/g, ' ').replace(/^[\s.,;·]+|[\s,;·]+$/g, '').trim() || original;
+  return displayName.replace(/^\p{Ll}/u, letter => letter.toLocaleUpperCase('ru'));
 }
 export function filterOils(items,{query='',brand='',volume='',sae='',category='',vehicleMake=''}={}){const words=normalizeOil(query).split(' ').filter(Boolean);return items.filter(item=>(!category||catalogGroup(item)===category)&&(!vehicleMake||item.vehicle_makes?.includes(vehicleMake))&&(!brand||item.brand===brand)&&(!volume||item.volume_liters!==null&&String(item.volume_liters)===String(volume))&&(!sae||item.sae===sae)&&words.every(word=>{
  const label=[item.brand,item.name,item.sku,item.sae,item.volume_liters,catalogGroup(item),...(item.vehicle_makes||[])].filter(x=>x!=null).join(' ');

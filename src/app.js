@@ -3,7 +3,7 @@ import { locationPhone, phoneHref } from './location-phones.js';
 import { mountWashCatalogue } from './wash-catalogue.js';
 import { mountCategoryMenu } from './category-menu.js';
 import { bindVkInquiry } from './vk-inquiry.js';
-import { serviceWorkDetails } from './service-work-details.js';
+import { serviceWorkDetails } from './service-work-details.js?v=sto-price-20261214';
 const mainBase = new URL('./', document.baseURI);
 const base = document.querySelector('base') || document.createElement('base');
 base.href = mainBase.href;
@@ -332,7 +332,7 @@ const engineeringSections = [
  {key:'suspension', name:'Ремонт подвески', include:id=>/^sto-suspension-(?:0[1-9]|1[0-3])$/.test(id)},
  {key:'brakes', name:'Ремонт тормозной системы', include:id=>/^sto-suspension-(?:1[4-9]|2[0-4])$/.test(id)},
  {key:'fluids', name:'Замена технических жидкостей', include:id=>/^sto-fluids-|^sto-maintenance-(?:01|09|11)$/.test(id)},
- {key:'ac', name:'Диагностика и заправка кондиционеров', include:id=>/^eng-10[1-5]$/.test(id)},
+ {key:'ac', name:'Диагностика и заправка кондиционеров', include:id=>/^eng-10[1-57]$/.test(id)},
  {key:'alignment', name:'Сход - развал', search:'развал схождение', include:id=>id==='eng-56'},
 ];
 const serviceGroups=document.querySelector('.service-groups');
@@ -463,7 +463,10 @@ function searchServices(){
   if(showStandalone)works++;
   for(const row of item.rows){
    const price=row.querySelector('[data-wheel-prices]');
-   if(tyres&&price)price.textContent=servicePriceFormat.format(Number(price.dataset.wheelPrices.split(',')[Number(wheelSize.value)]));
+   if(tyres&&price){
+    const amount=Number(price.dataset.wheelPrices.split(',')[Number(wheelSize.value)]);
+    price.textContent='от '+servicePriceFormat.format(amount);
+   }
    row.hidden=!(chosen&&availableAtServiceAddress(row)&&matches(...groupSearch,row.textContent));
    if(!row.hidden){item.section.hidden=false;works++;}
   }
@@ -541,7 +544,7 @@ let catalogueObserver;
 let catalogueReady;
 function loadOilCatalogue(){
   catalogueObserver?.disconnect();
-  catalogueReady??=import('./catalogue.js?v=report-catalogue-2')
+  catalogueReady??=import('./catalogue.js?v=product-title-case-1')
     .then(({mountOilCatalogue})=>mountOilCatalogue({openShops:()=>setFilter('oils')}))
     .catch(()=>{
       document.querySelector('#oil-grid').replaceChildren();
