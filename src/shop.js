@@ -1,5 +1,5 @@
 import { mountCategoryMenu } from './category-menu.js';
-import { directionPhones, phoneHref } from './location-phones.js';
+import { showStorePhones } from './header-phones.js';
 const header = document.querySelector('.header-contact');
 const pagesPreview = location.hostname.endsWith('.github.io');
 const money = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
@@ -150,43 +150,6 @@ function status() {
 let user = null;
 const account = dialog('shop-account-title');
 const checkout = dialog('shop-checkout-title');
-const storePhones = dialog('shop-store-phones-title');
-storePhones.box.classList.add('shop-phone-dialog');
-
-const headerPhone = header?.querySelector('.header-phone');
-let phoneDirection = 'oils';
-
-export function updateDirectionPhone(direction) {
-  phoneDirection = direction;
-  const [address, number] = directionPhones[direction][0];
-  if (!headerPhone) return;
-  headerPhone.href = phoneHref(number);
-  headerPhone.setAttribute('aria-label', direction === 'wash'
-    ? 'Позвонить на автомойку: ' + number
-    : direction === 'sto' ? 'Выбрать телефон СТО' : 'Выбрать телефон магазина');
-  if (direction === 'wash') headerPhone.removeAttribute('aria-haspopup');
-  else headerPhone.setAttribute('aria-haspopup', 'dialog');
-}
-
-updateDirectionPhone('oils');
-headerPhone?.addEventListener('click', event => {
-  if (phoneDirection === 'wash') return;
-  event.preventDefault();
-  showStorePhones(phoneDirection);
-});
-
-function showStorePhones(direction = 'oils') {
-  heading(storePhones, direction === 'sto' ? 'Позвонить в СТО' : 'Позвонить в магазин');
-  const list = el('div', '', 'shop-phone-list');
-  for (const [address, number] of directionPhones[direction]) {
-    const link = el('a', '', 'shop-button');
-    link.href = phoneHref(number);
-    link.append(el('strong', address), el('span', number));
-    list.append(link);
-  }
-  storePhones.content.append(list);
-  storePhones.box.showModal();
-}
 const accountButton = button('Личный кабинет', () => openAccount());
 accountButton.classList.add('shop-header-account');
 header?.append(accountButton);

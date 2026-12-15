@@ -1,4 +1,4 @@
-import { updateDirectionPhone } from './shop.js?v=report-catalogue-2';
+import './shop.js?v=all-header-phones-1';
 import { locationPhone, phoneHref } from './location-phones.js';
 import { mountWashCatalogue } from './wash-catalogue.js';
 import { mountCategoryMenu } from './category-menu.js';
@@ -184,7 +184,7 @@ function replayStageIntro(){
   void heroWrap.offsetWidth;
   heroWrap.classList.add('entering');
 }
-function chooseDirection(key,focus=false){if(!panels[key])return;const directionChanged=key!==active;active=key;updateDirectionPhone(key);syncServicesVisibility();updateHeaderHours();const data=panels[key];tabs.forEach(tab=>{const chosen=tab.dataset.direction===key;tab.classList.toggle('active',chosen);tab.setAttribute('aria-selected',chosen);if(chosen)tab.setAttribute('aria-current','true');else tab.removeAttribute('aria-current');tab.tabIndex=chosen?0:-1;if(chosen&&focus)tab.focus();});document.querySelector('#direction-panel').setAttribute('aria-labelledby','tab-'+key);document.querySelector('#hero-title').innerHTML=data.title;document.querySelector('#description').textContent=data.description;document.querySelector('#direction-action').textContent=key==='sto'?'Услуги и цены':key==='oils'?'Каталог автотоваров':'Услуги и цены';document.querySelector('#direction-action').href=new URL(directionPaths[key],mainBase);if(directionChanged){changeVideo(data);replayStageIntro();}}
+function chooseDirection(key,focus=false){if(!panels[key])return;const directionChanged=key!==active;active=key;syncServicesVisibility();updateHeaderHours();const data=panels[key];tabs.forEach(tab=>{const chosen=tab.dataset.direction===key;tab.classList.toggle('active',chosen);tab.setAttribute('aria-selected',chosen);if(chosen)tab.setAttribute('aria-current','true');else tab.removeAttribute('aria-current');tab.tabIndex=chosen?0:-1;if(chosen&&focus)tab.focus();});document.querySelector('#direction-panel').setAttribute('aria-labelledby','tab-'+key);document.querySelector('#hero-title').innerHTML=data.title;document.querySelector('#description').textContent=data.description;document.querySelector('#direction-action').textContent=key==='sto'?'Услуги и цены':key==='oils'?'Каталог автотоваров':'Услуги и цены';document.querySelector('#direction-action').href=new URL(directionPaths[key],mainBase);if(directionChanged){changeVideo(data);replayStageIntro();}}
 tabs.forEach((tab,index)=>{tab.addEventListener('click',()=>{openRoute(directionPaths[tab.dataset.direction],'directions');});tab.addEventListener('keydown',event=>{let next;if(event.key==='ArrowRight')next=(index+1)%tabs.length;if(event.key==='ArrowLeft')next=(index-1+tabs.length)%tabs.length;if(event.key==='Home')next=0;if(event.key==='End')next=tabs.length-1;if(next!==undefined){event.preventDefault();openRoute(directionPaths[tabs[next].dataset.direction],'directions',true);}});});
 const htmlEscape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function renderList() {
@@ -544,7 +544,7 @@ let catalogueObserver;
 let catalogueReady;
 function loadOilCatalogue(){
   catalogueObserver?.disconnect();
-  catalogueReady??=import('./catalogue.js?v=product-title-case-1')
+  catalogueReady??=import('./catalogue.js?v=all-header-phones-1')
     .then(({mountOilCatalogue})=>mountOilCatalogue({openShops:()=>setFilter('oils')}))
     .catch(()=>{
       document.querySelector('#oil-grid').replaceChildren();
