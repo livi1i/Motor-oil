@@ -1,7 +1,7 @@
 const tabs = [...document.querySelectorAll('[data-review-type]')];
 const photoDialog = document.querySelector('#review-photo-dialog');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const data = await fetch('./data/reviews/photo-reviews.json?v=reviews-4')
+const data = await fetch('./data/reviews/photo-reviews.json?v=reviews-5')
   .then(response => response.ok ? response.json() : Promise.reject())
   .catch(() => ({ reviews: [], textReviews: [] }));
 

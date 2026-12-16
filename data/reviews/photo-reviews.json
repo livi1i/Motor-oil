@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-08",
+  "checkedAt": "2026-12-17",
   "note": "Отзывы с оценками 4 или 5. Дословные фрагменты и ссылки на оригиналы.",
   "reviews": [
     {
@@ -175,6 +175,20 @@
       "photo": "./assets/images/reviews/sto-sovetskaya-3.jpg",
       "sourcePhoto": "https://avatars.mds.yandex.net/get-altay/7760835/2a0000018499342f0336af90b95b42bf275f/XL",
       "quote": "Поставим парням 5 баллов за из работу Александру и Егору"
+    },
+    {
+      "id": "yandex-1f0e53e6037505",
+      "type": "sto",
+      "author": "流亡ZERO零",
+      "date": "19 августа 2026 г.",
+      "rating": 5,
+      "ratingVerifiedAt": "2026-12-17",
+      "source": "Яндекс Карты",
+      "url": "https://yandex.ru/maps/org/motor/232104094550/reviews/",
+      "quote": "Скажем так: \nЕсли вы не сильно разбираетесь в замене масла и каком",
+      "excerpt": true,
+      "photo": "./assets/images/reviews/yandex-1f0e53e6037505.jpg",
+      "sourcePhoto": "https://avatars.mds.yandex.net/get-altay/19579876/2a000001a0154744e773a01da0f6a86397cd/XL"
     }
   ],
   "textReviews": [
@@ -729,6 +743,175 @@
       "ratingVerifiedAt": "2026-12-08",
       "source": "Яндекс Карты",
       "url": "https://yandex.com/maps/org/motor/1169179103/reviews/"
+    },
+    {
+      "id": "yandex-453dd93dce8fcd",
+      "type": "sto",
+      "author": "Viktorovich",
+      "date": "12 ноября 2026 г.",
+      "rating": 5,
+      "ratingVerifiedAt": "2026-12-17",
+      "source": "Яндекс Карты",
+      "url": "https://yandex.ru/maps/org/motor/219868361638/reviews/?page=2",
+      "quote": "Хороший сервис и отношение к клиентам👍👍👍👍👍",
+      "excerpt": false,
+      "address": "Инженерная улица, 102"
+    },
+    {
+      "id": "yandex-d459f3cb892d27",
+      "type": "sto",
+      "author": "Ярослав Игошин",
+      "date": "29 октября 2026 г.",
+      "rating": 5,
+      "ratingVerifiedAt": "2026-12-17",
+      "source": "Яндекс Карты",
+      "url": "https://yandex.ru/maps/org/motor/219868361638/reviews/?page=2",
+      "quote": "Отличные мастера!\nСделали все быстро и качественно.\nК тому",
+      "excerpt": true,
+      "address": "Инженерная улица, 102"
+    },
+    {
+      "id": "yandex-fe2bbd173633f2",
+      "type": "sto",
+      "author": "Григорий Ш.",
+      "date": "6 октября 2026 г.",
+      "rating": 5,
+      "ratingVerifiedAt": "2026-12-17",
+      "source": "Яндекс Карты",
+      "url": "https://yandex.ru/maps/org/motor/219868361638/reviews/?page=2",
+      "quote": "Профессиональный персонал и менеджмент",
+      "excerpt": false,
+      "address": "Инженерная улица, 102"
+    },
+    {
+      "id": "yandex-6acfe3cb47e013",
+      "type": "sto",
+      "author": "LiquZz",
+      "date": "9 декабря 2026 г.",
+      "rating": 5,
+      "ratingVerifiedAt": "2026-12-17",
+      "source": "Яндекс Карты",
+      "url": "https://yandex.ru/maps/org/motor/1169179103/reviews/",
+      "quote": "Очень быстрое и качественное обслуживание всем рекомендую !!!",
+      "excerpt": false,
+      "address": "Советская улица, 21В"
+    },
+    {
+      "id": "yandex-83c0e84930678a",
+      "type": "sto",
+      "author": "Никита Горячев",
+      "date": "24 октября 2026 г.",
+      "rating": 5,
+      "ratingVerifiedAt": "2026-12-17",
+      "source": "Яндекс Карты",
+      "url": "https://yandex.ru/maps/org/motor/1169179103/reviews/?page=2",
+      "quote": "Быстро, комфортно.",
+      "excerpt": false,
+      "address": "Советская улица, 21В"
+    },
+    {
+      "id": "yandex-d00d04a4b2f1d7",
+      "type": "sto",
+      "author": "Дмитрий Симонов",
+      "date": "1 октября 2026 г.",
+      "rating": 5,
+      "ratingVerifiedAt": "2026-12-17",
+      "source": "Яндекс Карты",
+      "url": "https://yandex.ru/maps/org/motor/1169179103/reviews/?page=2",
+      "quote": "Очень выручили ребята.",
+      "excerpt": false,
+      "address": "Советская улица, 21В"
+    },
+    {
+      "id": "yandex-0d14fca1e12910",
+      "type": "oils",
+      "author": "Андрей Коржевский",
+      "date": "23 августа 2026 г.",
+      "rating": 5,
+      "ratingVerifiedAt": "2026-12-17",
+      "source": "Яндекс Карты",
+      "url": "https://yandex.ru/maps/org/motor/1161095841/reviews/",
+      "quote": "Отличный магазин.\nВсегда беру здесь масло и всё остальные прелести",
+      "excerpt": true,
+      "address": "Улица Киселёва, 16"
+    },
+    {
+      "id": "yandex-dbf9d274a27b3a",
+      "type": "oils",
+      "author": "Йохан Дмитриев",
+      "date": "2 мая 2026 г.",
+      "rating": 5,
+      "ratingVerifiedAt": "2026-12-17",
+      "source": "Яндекс Карты",
+      "url": "https://yandex.ru/maps/org/motor/1161095841/reviews/",
+      "quote": "заехала за маслом , консультант помог , всем рекомендую",
+      "excerpt": true,
+      "address": "Улица Киселёва, 16"
+    },
+    {
+      "id": "yandex-0d10cabb9b6f39",
+      "type": "oils",
+      "author": "Патриция Л.",
+      "date": "1 сентября 2026 г.",
+      "rating": 5,
+      "ratingVerifiedAt": "2026-12-17",
+      "source": "Яндекс Карты",
+      "url": "https://yandex.ru/maps/org/motor/1161095841/reviews/?page=2",
+      "quote": "Отличное место👍👍👍",
+      "excerpt": false,
+      "address": "Улица Киселёва, 16"
+    },
+    {
+      "id": "yandex-5ba813f43de05c",
+      "type": "wash",
+      "author": "Владимир Кокин",
+      "date": "12 марта 2026 г.",
+      "rating": 5,
+      "ratingVerifiedAt": "2026-12-17",
+      "source": "Яндекс Карты",
+      "url": "https://yandex.ru/maps/org/motor/232104094550/reviews/",
+      "quote": "Ответственно моют авто. Заезжал правда всего раз. Настроены",
+      "excerpt": true,
+      "address": "Инженерная улица, 102"
+    },
+    {
+      "id": "yandex-a93ae46aa0c572",
+      "type": "wash",
+      "author": "Иван Курилов",
+      "date": "10 октября 2025 г.",
+      "rating": 5,
+      "ratingVerifiedAt": "2026-12-17",
+      "source": "Яндекс Карты",
+      "url": "https://yandex.ru/maps/org/motor/232104094550/reviews/",
+      "quote": "Отличная автомойка!\nПриезжаю сюда уже не первый раз",
+      "excerpt": true,
+      "address": "Инженерная улица, 102"
+    },
+    {
+      "id": "yandex-4e0faa25b424b7",
+      "type": "wash",
+      "author": "Анастасия Кузина",
+      "date": "21 сентября 2024 г.",
+      "rating": 5,
+      "ratingVerifiedAt": "2026-12-17",
+      "source": "Яндекс Карты",
+      "url": "https://yandex.ru/maps/org/motor/232104094550/reviews/?page=2",
+      "quote": "Качество услуг и честный подход к делу",
+      "excerpt": true,
+      "address": "Инженерная улица, 102"
+    },
+    {
+      "id": "yandex-16de83f52609c9",
+      "type": "wash",
+      "author": "Aleksandr",
+      "date": "27 ноября 2023 г.",
+      "rating": 5,
+      "ratingVerifiedAt": "2026-12-17",
+      "source": "Яндекс Карты",
+      "url": "https://yandex.ru/maps/org/motor/232104094550/reviews/?page=2",
+      "quote": "Качественная ручная мойка по адекватной цене. Неоднократно пользовался",
+      "excerpt": true,
+      "address": "Инженерная улица, 102"
     }
   ]
 }

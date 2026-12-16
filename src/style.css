@@ -1742,7 +1742,13 @@ footer > .wrap { max-width: 900px; }
 }
 .shop-consent-documents { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px; }
 .shop-consent-documents a, .privacy-copy a, .legal a { text-decoration: underline; text-underline-offset: 3px; }
-.legal { display: flex; align-items: baseline; gap: 6px 16px; }
+.legal { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+.legal .footer-credit { order: 1; margin: 0 0 0 auto; }
+.footer-credit a { color: var(--ink); }
+.footer-credit a:is(:hover, :focus-visible) { color: #ff6269; }
+@media (max-width: 720px) {
+  .legal .footer-credit { flex-basis: 100%; margin-inline-start: 0; }
+}
 footer .legal span { margin-top: 0; }
 .privacy-page { padding-block: 32px; }
 .privacy-copy { max-width: 760px; line-height: 1.65; }
