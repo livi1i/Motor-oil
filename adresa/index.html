@@ -4,7 +4,39 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow"><meta name="page-type" content="service"><meta name="site-kind" content="other">
 <title>Адреса магазинов, СТО и автомойки — Мотор</title><meta name="description" content="Мотор: магазины автотоваров, СТО и автомойка. Выберите направление и удобный адрес на карте.">
-<script>document.documentElement.dataset.theme="dark";</script><link rel="stylesheet" href="./public/fonts/golos.css"><link rel="stylesheet" href="./src/style.css?v=enowave-footer-1">
+<script>document.documentElement.dataset.theme="dark";</script><style>
+  html[data-page-loading] { background: #141414; }
+  [data-page-loading] body > :not([data-page-skeleton]) { visibility: hidden; }
+  [data-page-loading] [data-page-skeleton] {
+    position: fixed; inset: 0; z-index: 9999; box-sizing: border-box;
+    background: #141414; color: #b9b9b9; font: 15px/1.5 Arial, sans-serif;
+    pointer-events: auto;
+  }
+  [data-page-loading] .page-skeleton .wrap { width: min(1280px, calc(100% - 48px)); margin-inline: auto; }
+  [data-page-loading] .page-skeleton-nav {
+    display: flex; justify-content: space-between; align-items: center;
+    height: clamp(60px, 9vw, 90px); border-bottom: 1px solid #373737;
+  }
+  [data-page-loading] .page-skeleton-content {
+    display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1fr);
+    gap: clamp(20px, 6vw, 80px); align-items: center; padding-block: clamp(28px, 8vh, 85px);
+  }
+  [data-page-loading] .page-skeleton-status { margin: 0 0 18px; }
+  [data-page-loading] .page-skeleton span:not(.page-skeleton-status),
+  [data-page-loading] .skeleton-media { display: block; border-radius: 10px; background: #292727; }
+  [data-page-loading] .page-skeleton-nav span { width: min(28%, 180px); height: 23px; }
+  [data-page-loading] .page-skeleton .skeleton-line { width: 90%; height: clamp(20px, 4vw, 38px); margin-bottom: 10px; }
+  [data-page-loading] .page-skeleton .skeleton-line:nth-of-type(2) { width: 62%; }
+  [data-page-loading] .page-skeleton .skeleton-line:nth-of-type(3) { width: 37%; }
+  [data-page-loading] .page-skeleton .skeleton-media { aspect-ratio: 16 / 10; }
+  [data-page-loading] .page-skeleton-retry { margin-top: 12px; }
+  @media (max-width: 700px) {
+    [data-page-loading] .page-skeleton-content { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+<script>document.documentElement.dataset.pageLoading = "";</script>
+<link rel="stylesheet" href="./public/fonts/golos.css" media="print" onload="this.media='all'"><link rel="stylesheet" href="./src/style.css?v=enowave-footer-1" data-page-styles media="print" onload="this.media='all'" onerror="this.dataset.loadFailed='true'">
+<noscript><link rel="stylesheet" href="./public/fonts/golos.css"><link rel="stylesheet" href="./src/style.css?v=enowave-footer-1"></noscript>
 <link rel="icon" href="./public/favicon-mp.svg" type="image/svg+xml">
 </head>
 <body>
@@ -13,6 +45,7 @@
   <div class="wrap page-skeleton-content">
     <div>
       <p class="page-skeleton-status" role="status">Загружаем сайт…</p>
+      <button type="button" class="page-skeleton-retry" hidden>Обновить страницу</button>
       <span class="skeleton-line" aria-hidden="true"></span>
       <span class="skeleton-line" aria-hidden="true"></span>
       <span class="skeleton-line" aria-hidden="true"></span>
@@ -22,18 +55,25 @@
 </div>
 <script>
   (() => {
+    const root = document.documentElement;
+    const stylesheet = document.querySelector('[data-page-styles]');
     const skeleton = document.querySelector('[data-page-skeleton]');
-    const show = setTimeout(() => { skeleton.hidden = false; }, 160);
-    const stop = setTimeout(finish, 4000);
-    function finish() {
-      clearTimeout(show);
-      clearTimeout(stop);
-      if (skeleton.hidden) return;
-      skeleton.setAttribute('aria-hidden', 'true');
-      skeleton.classList.add('is-leaving');
-      setTimeout(() => { skeleton.hidden = true; }, 180);
+    skeleton.hidden = false;
+    function reveal() {
+      if (document.readyState === 'loading' || stylesheet.media !== 'all') return;
+      skeleton.hidden = true;
+      delete root.dataset.pageLoading;
     }
-    document.addEventListener('DOMContentLoaded', finish, { once: true });
+    function showError() {
+      skeleton.querySelector('[role="status"]').textContent = 'Не удалось загрузить оформление сайта.';
+      skeleton.querySelector('.page-skeleton-retry').hidden = false;
+    }
+    stylesheet.addEventListener('load', reveal, { once: true });
+    stylesheet.addEventListener('error', showError, { once: true });
+    if (stylesheet.dataset.loadFailed) showError();
+    document.addEventListener('DOMContentLoaded', reveal, { once: true });
+    skeleton.querySelector('.page-skeleton-retry').addEventListener('click', () => location.reload());
+    reveal();
   })();
 </script>
 <div class="scroll-progress" aria-hidden="true"></div>
