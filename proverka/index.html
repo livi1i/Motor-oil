@@ -7,10 +7,77 @@
   <meta name="description" content="Как проверить маркировку моторного масла в приложении «Честный ЗНАК» и запросить документы на товар.">
   <title>Проверка моторного масла через «Честный ЗНАК» и Госуслуги — Мотор</title>
   <link rel="icon" href="./public/favicon-mp.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./public/fonts/golos.css">
-  <link rel="stylesheet" href="./src/style.css?v=enowave-footer-1">
+  <style>
+  html[data-page-loading] { background: #141414; }
+  [data-page-loading] body > :not([data-page-skeleton]) { visibility: hidden; }
+  [data-page-loading] [data-page-skeleton] {
+    position: fixed; inset: 0; z-index: 9999; box-sizing: border-box;
+    background: #141414; color: #b9b9b9; font: 15px/1.5 Arial, sans-serif;
+    pointer-events: auto;
+  }
+  [data-page-loading] .page-skeleton .wrap { width: min(1280px, calc(100% - 48px)); margin-inline: auto; }
+  [data-page-loading] .page-skeleton-nav {
+    display: flex; justify-content: space-between; align-items: center;
+    height: clamp(60px, 9vw, 90px); border-bottom: 1px solid #373737;
+  }
+  [data-page-loading] .page-skeleton-content {
+    display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1fr);
+    gap: clamp(20px, 6vw, 80px); align-items: center; padding-block: clamp(28px, 8vh, 85px);
+  }
+  [data-page-loading] .page-skeleton-status { margin: 0 0 18px; }
+  [data-page-loading] .page-skeleton span:not(.page-skeleton-status),
+  [data-page-loading] .skeleton-media { display: block; border-radius: 10px; background: #292727; }
+  [data-page-loading] .page-skeleton-nav span { width: min(28%, 180px); height: 23px; }
+  [data-page-loading] .page-skeleton .skeleton-line { width: 90%; height: clamp(20px, 4vw, 38px); margin-bottom: 10px; }
+  [data-page-loading] .page-skeleton .skeleton-line:nth-of-type(2) { width: 62%; }
+  [data-page-loading] .page-skeleton .skeleton-line:nth-of-type(3) { width: 37%; }
+  [data-page-loading] .page-skeleton .skeleton-media { aspect-ratio: 16 / 10; }
+  [data-page-loading] .page-skeleton-retry { margin-top: 12px; }
+  @media (max-width: 700px) {
+    [data-page-loading] .page-skeleton-content { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+<script>document.documentElement.dataset.pageLoading = "";</script>
+<link rel="stylesheet" href="./public/fonts/golos.css" media="print" onload="this.media='all'"><link rel="stylesheet" href="./src/style.css?v=enowave-footer-1" data-page-styles media="print" onload="this.media='all'" onerror="this.dataset.loadFailed='true'">
+<noscript><link rel="stylesheet" href="./public/fonts/golos.css"><link rel="stylesheet" href="./src/style.css?v=enowave-footer-1"></noscript>
 </head>
 <body class="about-page verification-page">
+<div class="page-skeleton" data-page-skeleton hidden>
+  <div class="wrap page-skeleton-nav" aria-hidden="true"><span></span><span></span></div>
+  <div class="wrap page-skeleton-content">
+    <div>
+      <p class="page-skeleton-status" role="status">Загружаем сайт…</p>
+      <button type="button" class="page-skeleton-retry" hidden>Обновить страницу</button>
+      <span class="skeleton-line" aria-hidden="true"></span>
+      <span class="skeleton-line" aria-hidden="true"></span>
+      <span class="skeleton-line" aria-hidden="true"></span>
+    </div>
+    <div class="skeleton-media" aria-hidden="true"></div>
+  </div>
+</div>
+<script>
+  (() => {
+    const root = document.documentElement;
+    const stylesheet = document.querySelector('[data-page-styles]');
+    const skeleton = document.querySelector('[data-page-skeleton]');
+    skeleton.hidden = false;
+    function reveal() {
+      if (document.readyState === 'loading' || stylesheet.media !== 'all') return;
+      skeleton.hidden = true;
+      delete root.dataset.pageLoading;
+    }
+    function showError() {
+      skeleton.querySelector('[role="status"]').textContent = 'Не удалось загрузить оформление сайта.';
+      skeleton.querySelector('.page-skeleton-retry').hidden = false;
+    }
+    stylesheet.addEventListener('load', reveal, { once: true });
+    stylesheet.addEventListener('error', showError, { once: true });
+    if (stylesheet.dataset.loadFailed) showError();
+    document.addEventListener('DOMContentLoaded', reveal, { once: true });
+    skeleton.querySelector('.page-skeleton-retry').addEventListener('click', () => location.reload());
+    reveal();
+  })();
+</script>
 <header class="header"><div class="wrap header-inner"><a class="logo" href="./" aria-label="Мотор — главная"><span class="logo-wordmark" aria-hidden="true"><span class="brand-glyph-letter" style="--glyph-delay:0ms">М</span><span class="brand-glyph-letter" style="--glyph-delay:45ms">О</span><span class="brand-glyph-letter" style="--glyph-delay:90ms">Т</span><span class="brand-glyph-letter" style="--glyph-delay:135ms">О</span><span class="brand-glyph-letter" style="--glyph-delay:180ms">Р</span> <span class="brand-glyph-oil logo-city">ПСКОВ</span></span></a><nav aria-label="Основная навигация"><a href="./avtotovary/" class="oils-nav">Каталог автотоваров</a><a href="./reviews/">Отзывы</a><a href="./contacts/">Наши адреса</a><a href="./about/">О нас</a><a href="./verification/" aria-current="page">Проверка</a><a class="faq-trigger" href="./faq/">Частые вопросы</a></nav><div class="header-contact"><a class="header-phone" href="tel:+79532437474" aria-label="Позвонить в «Мотор»: +7 953 243-74-74"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2c0 9 7 16 16 16a2 2 0 0 0 2-2v-3l-5-2-2 2a12 12 0 0 1-6-6l2-2-2-5Z"/></svg><span>+7 953 243-74-74</span></a><a class="header-vk" href="https://vk.ru/motor_oil_60" target="_blank" rel="noopener noreferrer" aria-label="Сообщество Мотор ВКонтакте"><span class="header-vk-full">ВКонтакте</span><span class="header-vk-short" aria-hidden="true">ВК</span></a></div></div></header>
 <main class="wrap verification-main">
   <section class="verification-hero" aria-labelledby="verification-title">
