@@ -1,4 +1,4 @@
-import './shop.js?v=all-header-phones-1';
+import './shop.js?v=delivery-consent-1';
 import { locationPhone, phoneHref } from './location-phones.js';
 import { mountWashCatalogue } from './wash-catalogue.js';
 import { mountCategoryMenu } from './category-menu.js';
@@ -544,7 +544,7 @@ let catalogueObserver;
 let catalogueReady;
 function loadOilCatalogue(){
   catalogueObserver?.disconnect();
-  catalogueReady??=import('./catalogue.js?v=all-header-phones-1')
+  catalogueReady??=import('./catalogue.js?v=delivery-consent-1')
     .then(({mountOilCatalogue})=>mountOilCatalogue({openShops:()=>setFilter('oils')}))
     .catch(()=>{
       document.querySelector('#oil-grid').replaceChildren();

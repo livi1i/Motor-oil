@@ -26,6 +26,7 @@ PENDING = 'Заказ получен'
 CONFIRMED = 'Подтверждён'
 ORDER_OUTCOMES = {'confirm': CONFIRMED, 'declined': 'Отклонён', 'delivered': 'Доставлен'}
 CONSENT_VERSION = '2026-12-08'
+DELIVERY_CONSENT_VERSION = 'delivery-v1'
 DB = pathlib.Path(os.environ.get('MOTOR_SHOP_DB', str(pathlib.Path(os.environ.get('LOCALAPPDATA', pathlib.Path.home())) / 'MotorPskov' / 'shop.sqlite3')))
 
 @contextmanager
@@ -451,6 +452,8 @@ def dispatch(handler,path,obj,db,cookies,new_orders):
         existing=db.execute('SELECT id,created,details FROM orders WHERE customer=? AND request_id=?',(user['id'],request_id)).fetchone()
         if existing:
             return dict(id=existing['id'],created=existing['created'],**json.loads(existing['details']))
+        if obj.get('deliveryConsent') != DELIVERY_CONSENT_VERSION:
+            raise ValueError('Подтвердите согласие на обработку персональных данных для доставки.')
         item = product(obj)
         when = dt.datetime.strptime(field(obj,'when',16),'%Y-%m-%dT%H:%M').replace(tzinfo=MSK)
         if when < now+dt.timedelta(hours=1) or not 0 <= (when.date()-now.date()).days < 7:
@@ -461,7 +464,8 @@ def dispatch(handler,path,obj,db,cookies,new_orders):
         price = item['price_rub']
         order = dict(product=item['name'],productId=item['id'],price=price,**quote,total=round(price+quote['delivery'],2), status=PENDING,
                      name=field(obj,'name',150), phone=normalize_phone(field(obj,'phone',24)), address=field(obj,'address',260),
-                     lat=float(obj['lat']),lon=float(obj['lon']),when=when.isoformat())
+                     lat=float(obj['lat']),lon=float(obj['lon']),when=when.isoformat(),
+                     deliveryConsentVersion=DELIVERY_CONSENT_VERSION)
         oid = secrets.token_hex(6).upper()
         created = now.isoformat()
         db.execute('INSERT INTO orders VALUES(?,?,?,?,?)',(oid,user['id'],request_id,created,json.dumps(order,ensure_ascii=False)))

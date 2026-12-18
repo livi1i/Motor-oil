@@ -112,7 +112,7 @@ function deliverySchedule(form) {
     return select;
   }
   const day = selectField('shop-delivery-day','Дата доставки');
-  const time = selectField('shop-delivery-time','Время доставки (10:00–19:00 МСК)');
+  const time = selectField('shop-delivery-time','Время доставки');
   for (let offset=0;offset<7;offset++) {
     const date = new Date(dayStart+offset*86400000);
     if (date.getTime()+closes>=from) day.add(new Option(dateLabel.format(date),date.toISOString().slice(0,10)));
@@ -649,8 +649,9 @@ function openCheckout(item, title) {
   const map = el('div', '', 'shop-map');
   map.setAttribute('aria-label','Карта доставки');
   const mapInfo = el('p','Укажите адрес и отметьте точку доставки.','shop-muted');
+  const deliveryHours = el('p','Доставка с 10:00 до 19:00 МСК.','shop-muted');
   const mapActions = el('div', '', 'shop-map-actions');
-  mapWrap.append(mapInfo,map,mapActions);
+  mapWrap.append(deliveryHours,mapInfo,map,mapActions);
   const totals = status();
   totals.classList.add('shop-totals');
   const totalDetails = el('span','Товар: '+money.format(item.price_rub)+' · доставка по Пскову 300 ₽');
@@ -664,8 +665,19 @@ function openCheckout(item, title) {
   terms.target = '_blank';
   terms.rel = 'noopener';
   const documents = el('div','','shop-consent-documents');
-  documents.append(terms);
-  form.append(mapWrap,totals,el('small',pagesPreview ? 'Предпросмотр. Для расчёта доставки и оформления заказа требуется серверная версия сайта.' : 'Заказ сохранится в личном кабинете. Онлайн-оплата пока недоступна.', 'shop-muted'),documents,submit,message);
+  const consentLink = el('a','Текст согласия на обработку данных для доставки');
+  consentLink.href = './delivery-consent.html';
+  consentLink.target = '_blank';
+  consentLink.rel = 'noopener';
+  documents.append(terms,consentLink);
+  const consentLabel = el('label','','shop-consent');
+  const consent = el('input');
+  consent.type = 'checkbox';
+  consent.name = 'deliveryConsent';
+  consent.value = 'delivery-v1';
+  consent.required = true;
+  consentLabel.append(consent, el('span','Согласен на обработку моих персональных данных для оформления и доставки заказа'));
+  form.append(mapWrap,totals,el('small',pagesPreview ? 'Предпросмотр. Для расчёта доставки и оформления заказа требуется серверная версия сайта.' : 'Заказ сохранится в личном кабинете. Онлайн-оплата пока недоступна.', 'shop-muted'),documents,consentLabel,submit,message);
   checkout.content.append(form);
   if (!checkout.box.open) checkout.box.showModal();
 
